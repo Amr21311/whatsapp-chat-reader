@@ -39,3 +39,7 @@ node tests/parser-test.js
 - `sw.js` + `manifest.webmanifest` — دعم PWA والأوفلاين
 - `scripts/make-icons.js` — توليد أيقونات PNG وقت النشر
 - `scripts/build-standalone.js` — بناء نسخة الملف الواحد
+
+## النشر
+
+الموقع منشور على Vercel ومربوط بهذا الريبو: أي push على فرع `main` بينشر تلقائيًا على https://whatsapp-chat-reader-rose.vercel.app
