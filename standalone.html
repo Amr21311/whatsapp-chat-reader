@@ -1,0 +1,2073 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>قارئ محادثات واتساب | WhatsApp Chat Reader</title>
+  <meta name="description" content="اقرأ محادثات واتساب المصدّرة (TXT / ZIP / Word / PDF) بشكل واتساب الحقيقي مع أوتو سكرول — كل شيء يعمل على جهازك بدون رفع ملفات." />
+  <meta name="theme-color" content="#0b141a" />
+  
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+/* WhatsApp Chat Reader — mobile-first, RTL, themeable */
+:root {
+  --font-main: 'Cairo', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  --msg-font-size: 15px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; height: 100%; width: 100%;
+  overflow: hidden; font-family: var(--font-main); overscroll-behavior: none;
+}
+
+/* ---------- Themes ---------- */
+body.theme-wa-dark {
+  --bg-app: #0b141a; --bg-header: #202c33; --bg-panel: #111b21; --bg-panel-elevated: #202c33;
+  --border-subtle: rgba(255,255,255,.08); --text-primary: #e9edef; --text-secondary: #8696a0;
+  --bubble-out: #005c4b; --bubble-out-text: #e9edef; --bubble-in: #202c33; --bubble-in-text: #e9edef;
+  --bubble-time: rgba(233,237,239,.62); --date-pill-bg: #182229; --date-pill-text: #8696a0;
+  --system-pill-bg: #182229; --system-pill-text: #ffd279; --accent: #00a884; --accent-hover: #06cf9c;
+  --tick-blue: #53bdeb; --input-bar-bg: #202c33; --input-field-bg: #2a3942;
+}
+body.theme-wa-light {
+  --bg-app: #efeae2; --bg-header: #008069; --bg-panel: #ffffff; --bg-panel-elevated: #f0f2f5;
+  --border-subtle: rgba(0,0,0,.08); --text-primary: #111b21; --text-secondary: #667781;
+  --header-text: #ffffff; --header-subtext: rgba(255,255,255,.82);
+  --bubble-out: #d9fdd3; --bubble-out-text: #111b21; --bubble-in: #ffffff; --bubble-in-text: #111b21;
+  --bubble-time: rgba(17,27,33,.52); --date-pill-bg: #ffffff; --date-pill-text: #54656f;
+  --system-pill-bg: #fff5c4; --system-pill-text: #54656f; --accent: #008069; --accent-hover: #00a884;
+  --tick-blue: #53bdeb; --input-bar-bg: #f0f2f5; --input-field-bg: #ffffff;
+}
+body.theme-purple-dark {
+  --bg-app: #0d0b14; --bg-header: #171326; --bg-panel: #130f20; --bg-panel-elevated: #1e1933;
+  --border-subtle: rgba(167,139,250,.14); --text-primary: #f3f0ff; --text-secondary: #9c92b8;
+  --bubble-out: #6d28d9; --bubble-out-text: #ffffff; --bubble-in: #1e1933; --bubble-in-text: #f3f0ff;
+  --bubble-time: rgba(243,240,255,.65); --date-pill-bg: #1c1730; --date-pill-text: #b7aed4;
+  --system-pill-bg: #1c1730; --system-pill-text: #c4b5fd; --accent: #8b5cf6; --accent-hover: #a78bfa;
+  --tick-blue: #c4b5fd; --input-bar-bg: #171326; --input-field-bg: #231d3b;
+}
+body { background: var(--bg-app); color: var(--text-primary); }
+
+/* ---------- Shell ---------- */
+#appShell {
+  position: relative; margin: 0 auto; display: flex; flex-direction: column;
+  height: 100dvh; width: 100%; max-width: 480px; overflow: hidden;
+  box-shadow: 0 0 32px rgba(0,0,0,.35);
+}
+@media (min-width: 768px) { #appShell { border-inline: 1px solid var(--border-subtle); } }
+
+/* ---------- Header ---------- */
+.app-header {
+  z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: calc(8px + env(safe-area-inset-top)) 10px 10px; flex-shrink: 0;
+  background: var(--bg-header); color: var(--header-text, var(--text-primary));
+  border-bottom: 1px solid var(--border-subtle);
+}
+.header-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.header-texts { min-width: 0; }
+.header-name { margin: 0; font-size: .98rem; font-weight: 700; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.header-status { margin: 0; font-size: .74rem; line-height: 1.3; color: var(--header-subtext, var(--text-secondary)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.header-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.icon-btn {
+  display: flex; align-items: center; justify-content: center; width: 38px; height: 38px;
+  border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer;
+  transition: background .15s, transform .1s; flex-shrink: 0;
+}
+.icon-btn:hover { background: rgba(127,127,127,.18); }
+.icon-btn:active { transform: scale(.94); }
+.icon-btn svg { width: 21px; height: 21px; }
+.avatar {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+  font-size: 1rem; font-weight: 700; color: #fff; background: #00a884;
+}
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.clean-call-icons { display: flex; align-items: center; gap: 16px; padding-inline-start: 4px; opacity: .92; }
+.clean-call-icons svg { width: 21px; height: 21px; }
+
+/* ---------- Search bar ---------- */
+.search-bar {
+  display: none; align-items: center; gap: 8px; padding: 8px 12px; flex-shrink: 0;
+  background: var(--bg-panel); border-bottom: 1px solid var(--border-subtle);
+}
+.search-bar.open { display: flex; }
+.search-bar input {
+  flex: 1; min-width: 0; border: 0; border-radius: 8px; padding: 8px 12px; font-size: .9rem;
+  font-family: inherit; outline: none; background: var(--input-field-bg); color: var(--text-primary);
+}
+.search-count { font-size: .74rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+.search-nav-btn {
+  width: 34px; height: 34px; border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+  color: var(--text-primary); font-size: .8rem; flex-shrink: 0;
+}
+.search-nav-btn:hover { background: rgba(127,127,127,.18); }
+
+/* ---------- Chat area ---------- */
+.chat-wallpaper {
+  background-color: var(--bg-app);
+  background-image: url("data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23888888' stroke-width='1.2' stroke-opacity='0.11'%3E%3Cpath d='M12 18c0-3 2.5-5 5.5-5s5.5 2 5.5 5-2.5 5-5.5 5-5.5-2-5.5-5z'/%3E%3Cpath d='M52 14l4 8h-8l4-8z'/%3E%3Cpath d='M16 56c2-4 8-4 10 0'/%3E%3Ccircle cx='60' cy='58' r='5'/%3E%3Cpath d='M36 36l6 6m0-6l-6 6'/%3E%3Cpath d='M64 34c2 0 4 2 4 4s-2 4-4 4'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat;
+}
+#chatContainer { position: relative; flex: 1; overflow-y: auto; padding: 12px; -webkit-overflow-scrolling: touch; }
+#messagesList { display: flex; flex-direction: column; gap: 2px; padding-bottom: 24px; }
+.empty-hint { text-align: center; color: var(--text-secondary); font-size: .85rem; padding: 32px 16px; line-height: 1.9; }
+
+.sticky-date {
+  position: sticky; top: 2px; z-index: 5; display: flex; justify-content: center; pointer-events: none;
+  margin-bottom: -28px; opacity: 0; transition: opacity .25s;
+}
+.sticky-date.visible { opacity: 1; }
+.sticky-date span {
+  background: var(--date-pill-bg); color: var(--date-pill-text); font-size: .7rem; font-weight: 600;
+  padding: 4px 12px; border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.18);
+}
+
+/* ---------- Bubbles ---------- */
+.msg-row { display: flex; width: 100%; }
+.msg-row.first { margin-top: 8px; }
+.msg-row.me { justify-content: flex-end; }   /* RTL: flex-end = left = me, like WhatsApp Arabic */
+.msg-row.other { justify-content: flex-start; }
+body.flip-sides .msg-row.me { justify-content: flex-start; }
+body.flip-sides .msg-row.other { justify-content: flex-end; }
+
+.msg-bubble {
+  position: relative; max-width: 84%; border-radius: 12px; padding: 6px 10px 5px;
+  box-shadow: 0 1px 1.5px rgba(0,0,0,.14); overflow-wrap: break-word; line-height: 1.55;
+  font-size: var(--msg-font-size); user-select: text; -webkit-user-select: text;
+}
+.msg-out { background: var(--bubble-out); color: var(--bubble-out-text); border-top-left-radius: 3px; }
+.msg-out.has-tail::before {
+  content: ''; position: absolute; top: 0; left: -7px; width: 0; height: 0;
+  border-top: 8px solid var(--bubble-out); border-right: 8px solid transparent;
+}
+.msg-in { background: var(--bubble-in); color: var(--bubble-in-text); border-top-right-radius: 3px; }
+.msg-in.has-tail::before {
+  content: ''; position: absolute; top: 0; right: -7px; width: 0; height: 0;
+  border-top: 8px solid var(--bubble-in); border-left: 8px solid transparent;
+}
+body.flip-sides .msg-out { border-top-left-radius: 12px; border-top-right-radius: 3px; }
+body.flip-sides .msg-out.has-tail::before { left: auto; right: -7px; border-right: 0; border-left: 8px solid transparent; }
+body.flip-sides .msg-in { border-top-right-radius: 12px; border-top-left-radius: 3px; }
+body.flip-sides .msg-in.has-tail::before { right: auto; left: -7px; border-left: 0; border-right: 8px solid transparent; }
+
+.sender-name { font-size: .78rem; font-weight: 700; margin-bottom: 2px; }
+.msg-body { white-space: pre-wrap; word-break: break-word; }
+.msg-body a { color: var(--tick-blue); text-decoration: underline; word-break: break-all; }
+.msg-meta { margin-top: 3px; display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.msg-time { color: var(--bubble-time); font-size: .66rem; line-height: 1; white-space: nowrap; }
+.msg-ticks { width: 15px; height: 15px; color: var(--tick-blue); flex-shrink: 0; }
+
+.emoji-only-1 { font-size: 3rem !important; line-height: 1.2 !important; padding: 2px 6px !important; }
+.emoji-only-2 { font-size: 2.55rem !important; line-height: 1.25 !important; padding: 2px 6px !important; }
+.emoji-only-3 { font-size: 2.25rem !important; line-height: 1.25 !important; padding: 2px 6px !important; }
+img.emoji { height: 1.22em; width: 1.22em; margin: 0 .08em; vertical-align: -.2em; display: inline-block; pointer-events: none; }
+
+.date-pill-wrap { display: flex; justify-content: center; margin: 12px 0 4px; }
+.date-pill {
+  background: var(--date-pill-bg); color: var(--date-pill-text); font-size: .72rem; font-weight: 600;
+  padding: 4px 12px; border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.14);
+}
+.system-wrap { display: flex; justify-content: center; margin: 6px 0; padding: 0 16px; }
+.system-pill {
+  background: var(--system-pill-bg); color: var(--system-pill-text); font-size: .7rem; line-height: 1.7;
+  padding: 5px 12px; border-radius: 8px; text-align: center; box-shadow: 0 1px 2px rgba(0,0,0,.12);
+}
+
+.media-chip { display: inline-flex; align-items: center; gap: 6px; font-style: italic; opacity: .88; font-size: .88rem; }
+.media-img { display: block; max-width: 100%; max-height: 320px; border-radius: 8px; margin-bottom: 4px; }
+.media-video { display: block; width: 100%; max-width: 320px; border-radius: 8px; margin-bottom: 4px; background: #000; }
+.media-audio { display: block; width: 240px; max-width: 100%; margin-bottom: 4px; }
+.media-caption { margin-top: 2px; }
+.deleted-text { font-style: italic; opacity: .75; }
+
+mark.search-hit { background: #facc15; color: #111827; border-radius: 3px; padding: 0 2px; }
+mark.search-hit.active-hit { background: #f97316; color: #fff; }
+
+/* ---------- Clean (screen-record) mode ---------- */
+body.clean-mode .hide-in-clean { display: none !important; }
+body:not(.clean-mode) .show-in-clean-only { display: none !important; }
+.exit-clean-pill {
+  position: fixed; bottom: calc(76px + env(safe-area-inset-bottom)); inset-inline-start: 12px; z-index: 30;
+  border: 0; border-radius: 999px; padding: 5px 12px; font-size: .66rem; font-weight: 600; cursor: pointer;
+  background: var(--bg-panel-elevated); color: var(--text-primary); opacity: .28; transition: opacity .2s;
+}
+.exit-clean-pill:hover { opacity: .95; }
+.clean-input-mock {
+  z-index: 20; display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); background: var(--input-bar-bg);
+}
+.clean-input-field {
+  flex: 1; display: flex; align-items: center; gap: 8px; border-radius: 999px; padding: 9px 14px;
+  background: var(--input-field-bg); color: var(--text-secondary); font-size: .9rem;
+}
+.clean-input-field .spacer { flex: 1; }
+.clean-input-field svg { width: 20px; height: 20px; opacity: .65; }
+.clean-mic {
+  width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: #fff; flex-shrink: 0; box-shadow: 0 1px 3px rgba(0,0,0,.3);
+}
+.clean-mic svg { width: 20px; height: 20px; }
+
+/* ---------- Control dock ---------- */
+.control-dock {
+  z-index: 20; flex-shrink: 0; padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+  background: var(--bg-panel); border-top: 1px solid var(--border-subtle);
+  box-shadow: 0 -4px 16px rgba(0,0,0,.18);
+}
+.progress-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.progress-text { width: 38px; text-align: center; font-size: .7rem; font-weight: 700; color: var(--text-secondary); }
+.jump-btn { border: 0; background: transparent; color: var(--text-secondary); font-size: .72rem; font-weight: 700; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
+.jump-btn:hover { background: rgba(127,127,127,.18); }
+.dock-row { display: flex; align-items: stretch; gap: 8px; }
+.play-btn {
+  display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 104px; height: 46px;
+  border: 0; border-radius: 12px; padding: 0 14px; font-size: .9rem; font-weight: 700; color: #fff;
+  background: var(--accent); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.25); transition: transform .1s, background .15s;
+}
+.play-btn:hover { background: var(--accent-hover); }
+.play-btn:active { transform: scale(.96); }
+.speed-box { flex: 1; display: flex; flex-direction: column; gap: 3px; padding: 0 4px; min-width: 0; }
+.speed-head { display: flex; justify-content: space-between; font-size: .7rem; color: var(--text-secondary); }
+.speed-head b { color: var(--text-primary); }
+.preset-row { display: flex; gap: 4px; }
+.preset-btn {
+  flex: 1; border: 0; border-radius: 6px; padding: 3px 0; font-size: .64rem; font-weight: 700; cursor: pointer;
+  background: var(--bg-panel-elevated); color: var(--text-secondary);
+}
+.preset-btn:hover { color: var(--text-primary); }
+.mode-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  height: 46px; padding: 0 10px; border: 0; border-radius: 12px; font-size: .64rem; font-weight: 700;
+  background: var(--bg-panel-elevated); color: var(--text-primary); cursor: pointer; transition: transform .1s;
+}
+.mode-btn:active { transform: scale(.96); }
+.mode-btn svg { width: 17px; height: 17px; }
+.mode-btn.active { outline: 2px solid var(--accent); }
+.step-delay-row { display: none; align-items: center; gap: 10px; margin-top: 8px; font-size: .72rem; color: var(--text-secondary); }
+.step-delay-row.open { display: flex; }
+.step-delay-row input { flex: 1; }
+
+input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; cursor: pointer; height: 22px; }
+input[type="range"]::-webkit-slider-runnable-track { height: 5px; border-radius: 999px; background: rgba(134,150,160,.4); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--accent); margin-top: -7.5px; box-shadow: 0 1px 4px rgba(0,0,0,.4);
+}
+input[type="range"]::-moz-range-track { height: 5px; border-radius: 999px; background: rgba(134,150,160,.4); }
+input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--accent); }
+
+/* ---------- Modals ---------- */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 40; display: none; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.72); padding: 16px; backdrop-filter: blur(3px);
+}
+.modal-backdrop.open { display: flex; }
+.modal-card {
+  display: flex; flex-direction: column; width: 100%; max-width: 460px; max-height: 92dvh; overflow: hidden;
+  border-radius: 18px; border: 1px solid var(--border-subtle); background: var(--bg-panel);
+  box-shadow: 0 18px 48px rgba(0,0,0,.45); animation: fadeIn .22s ease-out;
+}
+.sheet-card { align-self: flex-end; border-radius: 18px 18px 0 0; }
+@media (min-width: 640px) { .sheet-card { align-self: center; border-radius: 18px; } }
+.modal-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+  padding: 16px 20px; border-bottom: 1px solid var(--border-subtle);
+}
+.modal-head h2 { margin: 0; font-size: 1.05rem; font-weight: 800; }
+.modal-head p { margin: 3px 0 0; font-size: .74rem; color: var(--text-secondary); }
+.modal-close {
+  display: none; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--text-primary); cursor: pointer; font-size: .9rem;
+}
+.modal-close.visible { display: flex; }
+.modal-close:hover { background: rgba(127,127,127,.18); }
+.modal-body { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+
+.dropzone {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  border: 2px dashed var(--accent); border-radius: 18px; padding: 22px 16px; cursor: pointer;
+  background: var(--bg-panel-elevated); transition: opacity .15s, transform .15s;
+}
+.dropzone:hover { opacity: .92; }
+.dropzone.dragging { opacity: .75; transform: scale(.99); }
+.dropzone-icon {
+  width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 1.5rem; background: rgba(0,168,132,.16); margin-bottom: 8px;
+}
+.dropzone-title { font-size: .92rem; font-weight: 800; margin: 0; }
+.dropzone-sub { font-size: .74rem; color: var(--text-secondary); margin: 5px 0 0; line-height: 1.7; }
+.badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 12px; }
+.badge { border-radius: 999px; padding: 2px 11px; font-size: .68rem; font-weight: 800; }
+.badge-txt { background: rgba(0,168,132,.18); color: var(--accent); }
+.badge-zip { background: rgba(168,85,247,.18); color: #c084fc; }
+.badge-docx { background: rgba(59,130,246,.18); color: #60a5fa; }
+.badge-pdf { background: rgba(239,68,68,.18); color: #f87171; }
+
+.file-progress { display: none; border-radius: 12px; padding: 12px; background: var(--bg-panel-elevated); }
+.file-progress.open { display: block; }
+.file-progress-head { display: flex; justify-content: space-between; font-size: .74rem; font-weight: 700; margin-bottom: 7px; }
+.file-progress-head .pct { color: var(--accent); }
+.progress-track { height: 8px; border-radius: 999px; background: rgba(0,0,0,.35); overflow: hidden; }
+.progress-fill { height: 100%; width: 0; border-radius: 999px; background: var(--accent); transition: width .15s; }
+
+.primary-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+  border: 0; border-radius: 12px; padding: 13px; font-size: .9rem; font-weight: 800; color: #fff;
+  background: var(--accent); cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.25); transition: transform .1s, background .15s;
+}
+.primary-btn:hover { background: var(--accent-hover); }
+.primary-btn:active { transform: scale(.98); }
+.demo-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.secondary-btn {
+  border: 0; border-radius: 12px; padding: 11px; font-size: .84rem; font-weight: 700; cursor: pointer;
+  background: var(--bg-panel-elevated); color: var(--text-primary); transition: opacity .15s, transform .1s;
+}
+.secondary-btn:hover { opacity: .9; }
+.secondary-btn:active { transform: scale(.98); }
+.install-btn { display: none; }
+.install-btn.visible { display: flex; }
+
+.divider { display: flex; align-items: center; gap: 12px; font-size: .74rem; color: var(--text-secondary); }
+.divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--border-subtle); }
+.paste-area {
+  width: 100%; border: 1px solid var(--border-subtle); border-radius: 12px; padding: 12px; font-size: .78rem;
+  font-family: inherit; outline: none; resize: vertical; background: var(--bg-panel-elevated); color: var(--text-primary);
+}
+.howto { font-size: .74rem; color: var(--text-secondary); line-height: 2; background: var(--bg-panel-elevated); border-radius: 12px; padding: 12px 14px; }
+.howto b { color: var(--text-primary); }
+
+/* ---------- Settings ---------- */
+.settings-section { display: flex; flex-direction: column; gap: 10px; }
+.settings-section > h3 { margin: 0; font-size: .72rem; font-weight: 800; letter-spacing: .04em; color: var(--text-secondary); text-transform: uppercase; }
+.section-head { display: flex; align-items: center; justify-content: space-between; }
+.swap-btn { border: 0; border-radius: 8px; padding: 5px 11px; font-size: .72rem; font-weight: 700; color: #fff; background: var(--accent); cursor: pointer; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.field label { display: block; font-size: .72rem; color: var(--text-secondary); margin-bottom: 5px; }
+.field select, .field input[type="text"] {
+  width: 100%; border: 1px solid var(--border-subtle); border-radius: 12px; padding: 9px 11px;
+  font-size: .8rem; font-family: inherit; outline: none; background: var(--bg-panel-elevated); color: var(--text-primary);
+}
+.choice-btn {
+  border: 1px solid var(--border-subtle); border-radius: 12px; padding: 9px 6px; font-size: .74rem; font-weight: 700;
+  background: var(--bg-panel-elevated); color: var(--text-primary); cursor: pointer;
+}
+.choice-btn.active { border-color: var(--accent); outline: 1px solid var(--accent); }
+.theme-dark-btn { background: #0b141a; color: #e9edef; }
+.theme-light-btn { background: #efeae2; color: #111b21; }
+.theme-purple-btn { background: #171326; color: #c4b5fd; }
+.toggle-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border-radius: 12px; padding: 12px; background: var(--bg-panel-elevated);
+}
+.toggle-row .t-title { font-size: .8rem; font-weight: 700; margin: 0; }
+.toggle-row .t-sub { font-size: .7rem; color: var(--text-secondary); margin: 2px 0 0; line-height: 1.6; }
+.toggle-row input[type="checkbox"] { width: 20px; height: 20px; accent-color: #00a884; flex-shrink: 0; }
+.range-row { border-radius: 12px; padding: 12px; background: var(--bg-panel-elevated); }
+.range-head { display: flex; justify-content: space-between; font-size: .8rem; margin-bottom: 4px; }
+.range-head b { color: var(--accent); }
+.avatar-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.avatar-upload { cursor: pointer; border-radius: 12px; padding: 9px 13px; font-size: .76rem; font-weight: 700; background: var(--bg-panel-elevated); }
+.danger-btn { border: 0; border-radius: 12px; padding: 9px 13px; font-size: .76rem; font-weight: 700; color: #f87171; background: transparent; cursor: pointer; }
+.danger-btn:hover { background: rgba(239,68,68,.12); }
+.stats-box { border-radius: 12px; padding: 12px 14px; background: var(--bg-panel-elevated); font-size: .78rem; line-height: 2; }
+.stats-box b { color: var(--accent); }
+.stats-empty { color: var(--text-secondary); }
+.accent-link-btn { width: 100%; border: 0; border-radius: 12px; padding: 11px; font-size: .8rem; font-weight: 800; cursor: pointer; background: var(--bg-panel-elevated); color: var(--accent); }
+
+/* ---------- Toast ---------- */
+.toast {
+  position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  z-index: 60; max-width: 92vw; border-radius: 999px; padding: 9px 18px; font-size: .78rem; font-weight: 700;
+  color: #fff; background: rgba(17,27,33,.94); box-shadow: 0 6px 20px rgba(0,0,0,.35);
+  opacity: 0; pointer-events: none; transition: opacity .2s; text-align: center; line-height: 1.6;
+}
+.toast.visible { opacity: 1; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.hidden { display: none !important; }
+
+</style>
+</head>
+<body class="theme-wa-dark">
+
+  <div id="appShell">
+
+    <!-- ===== Header ===== -->
+    <header class="app-header">
+      <div class="header-main">
+        <button id="btnOpenImport" class="icon-btn hide-in-clean" title="استيراد محادثة" aria-label="استيراد محادثة">
+          <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+        </button>
+        <div id="headerAvatar" class="avatar">
+          <span id="headerAvatarText">م</span>
+          <img id="headerAvatarImg" class="hidden" alt="صورة البروفايل" />
+        </div>
+        <div class="header-texts">
+          <h1 id="headerName" class="header-name">محادثة واتساب</h1>
+          <p id="headerStatus" class="header-status">متصل الآن</p>
+        </div>
+      </div>
+
+      <div class="header-actions hide-in-clean">
+        <button id="btnToggleSearch" class="icon-btn" title="بحث في المحادثة" aria-label="بحث في المحادثة">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+        </button>
+        <button id="btnOpenSettings" class="icon-btn" title="الإعدادات والتخصيص" aria-label="الإعدادات والتخصيص">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+        </button>
+      </div>
+
+      <div class="clean-call-icons show-in-clean-only" aria-hidden="true">
+        <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+        <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
+      </div>
+    </header>
+
+    <!-- ===== Search ===== -->
+    <div id="searchBar" class="search-bar hide-in-clean">
+      <input id="searchInput" type="text" placeholder="ابحث داخل المحادثة..." autocomplete="off" />
+      <span id="searchCount" class="search-count">0/0</span>
+      <button id="btnSearchPrev" class="search-nav-btn" title="السابق" aria-label="النتيجة السابقة">▲</button>
+      <button id="btnSearchNext" class="search-nav-btn" title="التالي" aria-label="النتيجة التالية">▼</button>
+      <button id="btnCloseSearch" class="search-nav-btn" title="إغلاق" aria-label="إغلاق البحث">✕</button>
+    </div>
+
+    <!-- ===== Chat ===== -->
+    <main id="chatContainer" class="chat-wallpaper no-scrollbar">
+      <div id="stickyDate" class="sticky-date"><span id="stickyDateText"></span></div>
+      <div id="messagesList">
+        <p class="empty-hint">لسه مفيش محادثة معروضة 💬<br />استورد ملف محادثة واتساب من الشاشة اللي هتظهر لك،<br />أو جرّب المحادثة الجاهزة.</p>
+      </div>
+    </main>
+
+    <button id="btnExitCleanPill" class="exit-clean-pill show-in-clean-only">إظهار التحكم</button>
+
+    <!-- ===== Clean-mode input mockup ===== -->
+    <div class="clean-input-mock show-in-clean-only" aria-hidden="true">
+      <div class="clean-input-field">
+        <span>😊</span>
+        <span class="spacer">مراسلة</span>
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" /></svg>
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+      </div>
+      <div class="clean-mic">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" /></svg>
+      </div>
+    </div>
+
+    <!-- ===== Auto-scroll dock ===== -->
+    <div id="controlDock" class="control-dock hide-in-clean">
+      <div class="progress-row">
+        <span id="progressText" class="progress-text">0%</span>
+        <input id="progressSlider" type="range" min="0" max="1000" value="0" style="flex:1" aria-label="موضع القراءة" />
+        <button id="btnJumpTop" class="jump-btn" title="بداية المحادثة" aria-label="بداية المحادثة">▲</button>
+        <button id="btnJumpBottom" class="jump-btn" title="نهاية المحادثة" aria-label="نهاية المحادثة">▼</button>
+      </div>
+
+      <div class="dock-row">
+        <button id="btnPlayPause" class="play-btn">
+          <span id="playIcon">▶</span>
+          <span id="playLabel">تشغيل</span>
+        </button>
+
+        <div class="speed-box">
+          <div class="speed-head"><span>السرعة</span><b id="speedValueLabel">60 px/s</b></div>
+          <input id="speedSlider" type="range" min="15" max="250" value="60" aria-label="سرعة السكرول" />
+          <div class="preset-row">
+            <button data-speed="25" class="preset-btn">بطيء</button>
+            <button data-speed="70" class="preset-btn">متوسط</button>
+            <button data-speed="150" class="preset-btn">سريع</button>
+          </div>
+        </div>
+
+        <button id="btnStepMode" class="mode-btn" title="وضع رسالة رسالة" aria-label="وضع رسالة رسالة">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h13" /></svg>
+          <span>رسالة رسالة</span>
+        </button>
+
+        <button id="btnCleanMode" class="mode-btn" title="وضع التصوير النظيف" aria-label="وضع التصوير النظيف">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+          <span>تصوير</span>
+        </button>
+      </div>
+
+      <div id="stepDelayRow" class="step-delay-row">
+        <span>الانتظار بين الرسائل</span>
+        <input id="stepDelaySlider" type="range" min="500" max="5000" step="250" value="1800" aria-label="الانتظار بين الرسائل" />
+        <b id="stepDelayLabel">1.8 ث</b>
+      </div>
+    </div>
+
+    <!-- ===== Import modal ===== -->
+    <div id="importModal" class="modal-backdrop open" role="dialog" aria-modal="true" aria-label="استيراد محادثة">
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <h2>قارئ محادثات واتساب 💬</h2>
+            <p>يعمل 100% على جهازك — ملفاتك مش بتترفع لأي سيرفر 🔒</p>
+          </div>
+          <button id="btnCloseImport" class="modal-close" aria-label="إغلاق">✕</button>
+        </div>
+
+        <div class="modal-body no-scrollbar">
+          <label for="fileInput" id="dropZone" class="dropzone">
+            <div class="dropzone-icon">📂</div>
+            <p class="dropzone-title">اسحب الملف هنا أو اضغط للاختيار</p>
+            <p class="dropzone-sub">ملف تصدير واتساب زي ما هو — ولو صدّرت «مع الوسائط» ارفع ملف الـ ZIP نفسه وهنعرض الصور والفيديوهات والصوتيات جوّه المحادثة</p>
+            <div class="badges">
+              <span class="badge badge-txt">TXT</span>
+              <span class="badge badge-zip">ZIP (مع الوسائط)</span>
+              <span class="badge badge-docx">Word (.docx)</span>
+              <span class="badge badge-pdf">PDF</span>
+            </div>
+            <input id="fileInput" type="file" accept=".txt,.zip,.docx,.pdf,text/plain,application/zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden" />
+          </label>
+
+          <div id="fileProgressWrap" class="file-progress">
+            <div class="file-progress-head">
+              <span id="fileProgressLabel">جاري قراءة الملف...</span>
+              <span id="fileProgressPct" class="pct">0%</span>
+            </div>
+            <div class="progress-track"><div id="fileProgressBar" class="progress-fill"></div></div>
+          </div>
+
+          <div class="demo-row">
+            <button id="btnLoadDemo" class="primary-btn">✨ محادثة فردية</button>
+            <button id="btnLoadDemoGroup" class="primary-btn">👥 محادثة مجموعة</button>
+          </div>
+
+          <button id="btnInstall" class="secondary-btn install-btn">📲 تثبيت التطبيق على الموبايل</button>
+
+          <div class="divider"><span>أو الصق نص المحادثة مباشرة</span></div>
+
+          <div>
+            <textarea id="pasteInput" class="paste-area" rows="4" placeholder="الصق سطور ملف الواتساب هنا..."></textarea>
+            <button id="btnParsePasted" class="secondary-btn" style="width:100%; margin-top:8px;">قراءة النص الملصوق</button>
+          </div>
+
+          <div class="howto">
+            <b>إزاي أصدّر محادثة من واتساب؟</b><br />
+            افتح المحادثة ← ⋮ أو اسم المحادثة ← <b>تصدير المحادثة</b> ← اختر «بدون وسائط» (ملف TXT) أو «مع الوسائط» (ملف ZIP) ← ارفع الملف هنا.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Settings ===== -->
+    <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="الإعدادات">
+      <div class="modal-card sheet-card">
+        <div class="modal-head">
+          <h2>إعدادات المحادثة والتخصيص ⚙️</h2>
+          <button id="btnCloseSettings" class="modal-close visible" aria-label="إغلاق الإعدادات">✕</button>
+        </div>
+
+        <div class="modal-body no-scrollbar">
+          <section class="settings-section">
+            <div class="section-head">
+              <h3>تحديد الطرفين</h3>
+              <button id="btnSwapSenders" class="swap-btn">تبديل الطرفين ⇄</button>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="selectMe">أنا (فقاعات خضراء)</label>
+                <select id="selectMe"></select>
+              </div>
+              <div class="field">
+                <label for="selectOther">الطرف الآخر / الهيدر</label>
+                <select id="selectOther"></select>
+              </div>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <p class="t-title">عكس اتجاه الفقاعات</p>
+                <p class="t-sub">الافتراضي زي واتساب العربي: رسائلك شمال. فعّلها لو عايز رسائلك يمين</p>
+              </div>
+              <input id="toggleFlipSides" type="checkbox" />
+            </div>
+            <div class="field">
+              <label for="selectShowNames">إظهار أسماء المرسلين فوق الفقاعات</label>
+              <select id="selectShowNames">
+                <option value="auto">تلقائي (في المجموعات بس)</option>
+                <option value="on">دايماً</option>
+                <option value="off">أبداً</option>
+              </select>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3>تخصيص الهيدر والبروفايل</h3>
+            <div class="grid-2">
+              <div class="field">
+                <label for="inputDisplayName">الاسم الظاهر</label>
+                <input id="inputDisplayName" type="text" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="inputStatusText">الحالة</label>
+                <input id="inputStatusText" type="text" value="متصل الآن" autocomplete="off" />
+              </div>
+            </div>
+            <div class="avatar-row">
+              <label for="avatarFileInput" class="avatar-upload">🖼️ رفع صورة بروفايل
+                <input id="avatarFileInput" type="file" accept="image/*" class="hidden" />
+              </label>
+              <button id="btnClearAvatar" class="danger-btn">حذف الصورة</button>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3>إحصائيات المحادثة 📊</h3>
+            <div id="statsBox" class="stats-box"><span class="stats-empty">استورد محادثة الأول عشان تظهر الإحصائيات.</span></div>
+          </section>
+
+          <section class="settings-section">
+            <h3>محرك عرض الإيموجي 😍</h3>
+            <div class="grid-2">
+              <button data-emoji-mode="native" class="choice-btn emoji-mode-btn active">إيموجي الجهاز</button>
+              <button data-emoji-mode="twemoji" class="choice-btn emoji-mode-btn">Twemoji SVG</button>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <div class="toggle-row">
+              <div>
+                <p class="t-title">استئناف تلقائي بعد اللمس</p>
+                <p class="t-sub">الأوتو سكرول يكمّل لوحده أول ما تشيل إيدك من الشاشة</p>
+              </div>
+              <input id="toggleAutoResume" type="checkbox" checked />
+            </div>
+            <div class="range-row">
+              <div class="range-head"><span style="font-weight:700">حجم خط الرسائل</span><b id="fontSizeLabel">15px</b></div>
+              <input id="fontSizeSlider" type="range" min="12" max="22" value="15" style="width:100%" aria-label="حجم خط الرسائل" />
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3>المظهر</h3>
+            <div class="grid-3">
+              <button data-theme="theme-wa-dark" class="choice-btn theme-btn theme-dark-btn active">واتساب داكن</button>
+              <button data-theme="theme-wa-light" class="choice-btn theme-btn theme-light-btn">واتساب فاتح</button>
+              <button data-theme="theme-purple-dark" class="choice-btn theme-btn theme-purple-btn">بنفسجي داكن</button>
+            </div>
+          </section>
+
+          <button id="btnInstallSettings" class="accent-link-btn install-btn">📲 تثبيت التطبيق على الموبايل</button>
+          <button id="btnImportNewFromSettings" class="accent-link-btn">📂 استيراد ملف محادثة جديد</button>
+          <button id="btnClearSaved" class="danger-btn" style="width:100%">🗑️ مسح المحادثة المحفوظة على الجهاز</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status"></div>
+  </div>
+
+  <script>
+/*************************************************************************
+ * WhatsApp Chat Parser — pure logic, no DOM. Testable in Node.
+ * Handles Android & iOS exports (12h/24h, Arabic ص/م, Arabic-Indic
+ * digits, LRM marks), system messages, multi-line messages, group
+ * chats, media placeholders, emoji-only detection, and a dialogue
+ * fallback for Word/PDF scripts ("الاسم: الرسالة").
+ *************************************************************************/
+(function (root) {
+  'use strict';
+
+  var D = '[0-9\\u0660-\\u0669\\u06F0-\\u06F9]'; // western + Arabic-Indic + Persian digits
+  var DATE = '(' + D + '{1,4}[\\/.\\-]' + D + '{1,2}[\\/.\\-]' + D + '{1,4})';
+  var TIME = '(' + D + '{1,2}:' + D + '{2}(?::' + D + '{2})?(?:\\s*(?:صباحاً|صباحا|مساءً|مساءا|ص|م|AM|PM|am|pm|a\\.m\\.|p\\.m\\.))?)';
+  var BIDI = '[\\u200e\\u200f\\ufeff]*';
+
+  var IOS_MSG = new RegExp('^' + BIDI + '\\[' + DATE + '[,\\s]+' + TIME + '\\]\\s*([^:\\n]+?):\\s?(.*)
+  <script>
+/*************************************************************************
+ * WhatsApp Chat Reader — app logic
+ * - Local-only: files are parsed in the browser, never uploaded.
+ * - TXT / ZIP (with media) / DOCX / PDF, paste, demo chats.
+ * - WhatsApp-style rendering: date pills, group sender names, media,
+ *   emoji-only enlargement, search highlighting, sticky date.
+ * - Auto-scroll: smooth + message-by-message, wake-lock, clean mode.
+ * - Last chat + settings persist on-device (IndexedDB/localStorage).
+ *************************************************************************/
+'use strict';
+
+/* ================= State ================= */
+const state = {
+  messages: [],
+  senders: [],
+  senderCounts: new Map(),
+  meSender: '',
+  otherSender: '',
+  customDisplayName: '',
+  statusText: 'متصل الآن',
+  avatarDataUrl: '',
+  fileName: '',
+  isGroup: false,
+  mediaMap: new Map(), // fileName -> object URL (from ZIP)
+  mediaObjectUrls: [],
+
+  emojiMode: 'native',
+  theme: 'theme-wa-dark',
+  flipSides: false,
+  showNamesMode: 'auto', // auto | on | off
+  autoResumeOnTouch: true,
+
+  // auto-scroll
+  isPlaying: false,
+  scrollMode: 'smooth', // smooth | step
+  speedPxPerSec: 60,
+  stepDelayMs: 1800,
+  stepTimer: null,
+  isUserTouching: false,
+  scrollAccumulator: 0,
+  lastFrameTime: 0,
+  rafId: null,
+  touchResumeTimer: null,
+  wakeLock: null,
+  lastTapTime: 0,
+
+  // search
+  searchMatches: [],
+  currentMatchIdx: -1,
+  searchDebounce: null,
+
+  renderToken: 0,
+  rowOffsets: [],
+  stickyFadeTimer: null,
+  deferredInstallPrompt: null
+};
+
+const SENDER_COLORS = ['#06cf9c', '#53bdeb', '#f9a8d4', '#fbbf24', '#a78bfa', '#fb7185', '#34d399', '#facc15', '#60a5fa', '#f472b6'];
+const AVATAR_COLORS = ['#00a884', '#7c3aed', '#2563eb', '#db2777', '#d97706', '#059669', '#dc2626', '#0891b2'];
+
+/* ================= DOM ================= */
+const $ = (id) => document.getElementById(id);
+const el = {
+  chatContainer: $('chatContainer'), messagesList: $('messagesList'),
+  stickyDate: $('stickyDate'), stickyDateText: $('stickyDateText'),
+  headerName: $('headerName'), headerStatus: $('headerStatus'),
+  headerAvatar: $('headerAvatar'), headerAvatarText: $('headerAvatarText'), headerAvatarImg: $('headerAvatarImg'),
+  importModal: $('importModal'), btnCloseImport: $('btnCloseImport'),
+  dropZone: $('dropZone'), fileInput: $('fileInput'),
+  fileProgressWrap: $('fileProgressWrap'), fileProgressLabel: $('fileProgressLabel'),
+  fileProgressPct: $('fileProgressPct'), fileProgressBar: $('fileProgressBar'),
+  pasteInput: $('pasteInput'), btnParsePasted: $('btnParsePasted'),
+  btnLoadDemo: $('btnLoadDemo'), btnLoadDemoGroup: $('btnLoadDemoGroup'),
+  btnOpenImport: $('btnOpenImport'), btnInstall: $('btnInstall'),
+  settingsModal: $('settingsModal'), btnOpenSettings: $('btnOpenSettings'), btnCloseSettings: $('btnCloseSettings'),
+  selectMe: $('selectMe'), selectOther: $('selectOther'), btnSwapSenders: $('btnSwapSenders'),
+  toggleFlipSides: $('toggleFlipSides'), selectShowNames: $('selectShowNames'),
+  inputDisplayName: $('inputDisplayName'), inputStatusText: $('inputStatusText'),
+  avatarFileInput: $('avatarFileInput'), btnClearAvatar: $('btnClearAvatar'),
+  statsBox: $('statsBox'),
+  toggleAutoResume: $('toggleAutoResume'), fontSizeSlider: $('fontSizeSlider'), fontSizeLabel: $('fontSizeLabel'),
+  btnImportNewFromSettings: $('btnImportNewFromSettings'), btnClearSaved: $('btnClearSaved'),
+  btnInstallSettings: $('btnInstallSettings'),
+  btnPlayPause: $('btnPlayPause'), playIcon: $('playIcon'), playLabel: $('playLabel'),
+  speedSlider: $('speedSlider'), speedValueLabel: $('speedValueLabel'),
+  progressSlider: $('progressSlider'), progressText: $('progressText'),
+  btnJumpTop: $('btnJumpTop'), btnJumpBottom: $('btnJumpBottom'),
+  btnCleanMode: $('btnCleanMode'), btnExitCleanPill: $('btnExitCleanPill'),
+  btnStepMode: $('btnStepMode'), stepDelayRow: $('stepDelayRow'),
+  stepDelaySlider: $('stepDelaySlider'), stepDelayLabel: $('stepDelayLabel'),
+  searchBar: $('searchBar'), btnToggleSearch: $('btnToggleSearch'), btnCloseSearch: $('btnCloseSearch'),
+  searchInput: $('searchInput'), searchCount: $('searchCount'),
+  btnSearchPrev: $('btnSearchPrev'), btnSearchNext: $('btnSearchNext'),
+  toast: $('toast')
+};
+
+/* ================= Utilities ================= */
+function showToast(msg, duration = 2400) {
+  el.toast.textContent = msg;
+  el.toast.classList.add('visible');
+  clearTimeout(el.toast._timer);
+  el.toast._timer = setTimeout(() => el.toast.classList.remove('visible'), duration);
+}
+function escapeHtml(str) {
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function hashCode(str) {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+function senderColor(name) { return SENDER_COLORS[hashCode(name) % SENDER_COLORS.length]; }
+function setFileProgress(visible, label = '', pct = 0) {
+  el.fileProgressWrap.classList.toggle('open', visible);
+  if (!visible) return;
+  el.fileProgressLabel.textContent = label;
+  const clamped = Math.min(100, Math.max(0, Math.round(pct)));
+  el.fileProgressPct.textContent = clamped + '%';
+  el.fileProgressBar.style.width = clamped + '%';
+}
+function loadScriptOnce(src) {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-src="' + src + '"]');
+    if (existing) {
+      if (existing.dataset.loaded) return resolve();
+      existing.addEventListener('load', () => resolve());
+      existing.addEventListener('error', () => reject(new Error('load failed')));
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = src; s.dataset.src = src; s.crossOrigin = 'anonymous';
+    s.onload = () => { s.dataset.loaded = '1'; resolve(); };
+    s.onerror = () => reject(new Error('تعذّر تحميل مكتبة القراءة — تأكد من الاتصال بالإنترنت وحاول تاني'));
+    document.head.appendChild(s);
+  });
+}
+
+/* ================= Settings persistence ================= */
+const SETTINGS_KEY = 'wa-reader-settings-v1';
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      theme: state.theme, emojiMode: state.emojiMode, flipSides: state.flipSides,
+      showNamesMode: state.showNamesMode, autoResumeOnTouch: state.autoResumeOnTouch,
+      speedPxPerSec: state.speedPxPerSec, scrollMode: state.scrollMode,
+      stepDelayMs: state.stepDelayMs, fontPx: Number(el.fontSizeSlider.value)
+    }));
+  } catch (e) { /* private mode */ }
+}
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    if (s.theme) applyTheme(s.theme);
+    if (s.emojiMode) state.emojiMode = s.emojiMode;
+    if (typeof s.flipSides === 'boolean') { state.flipSides = s.flipSides; el.toggleFlipSides.checked = s.flipSides; document.body.classList.toggle('flip-sides', s.flipSides); }
+    if (s.showNamesMode) { state.showNamesMode = s.showNamesMode; el.selectShowNames.value = s.showNamesMode; }
+    if (typeof s.autoResumeOnTouch === 'boolean') { state.autoResumeOnTouch = s.autoResumeOnTouch; el.toggleAutoResume.checked = s.autoResumeOnTouch; }
+    if (s.speedPxPerSec) { state.speedPxPerSec = s.speedPxPerSec; el.speedSlider.value = s.speedPxPerSec; el.speedValueLabel.textContent = s.speedPxPerSec + ' px/s'; }
+    if (s.stepDelayMs) { state.stepDelayMs = s.stepDelayMs; el.stepDelaySlider.value = s.stepDelayMs; el.stepDelayLabel.textContent = (s.stepDelayMs / 1000).toFixed(1).replace(/\.0$/, '') + ' ث'; }
+    if (s.scrollMode) setScrollMode(s.scrollMode, false);
+    if (s.fontPx) { el.fontSizeSlider.value = s.fontPx; document.documentElement.style.setProperty('--msg-font-size', s.fontPx + 'px'); el.fontSizeLabel.textContent = s.fontPx + 'px'; }
+    document.querySelectorAll('.emoji-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.emojiMode === state.emojiMode));
+  } catch (e) { /* ignore */ }
+}
+
+/* ================= IndexedDB: last chat on-device ================= */
+const IDB_NAME = 'wa-reader-db', IDB_STORE = 'kv', IDB_KEY = 'lastChat';
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error('no idb'));
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbSet(value) {
+  try {
+    const db = await idbOpen();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(value, IDB_KEY);
+      tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch (e) { /* non-fatal */ }
+}
+async function idbGet() {
+  try {
+    const db = await idbOpen();
+    const val = await new Promise((resolve, reject) => {
+      const req = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get(IDB_KEY);
+      req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return val || null;
+  } catch (e) { return null; }
+}
+async function idbClear() {
+  try {
+    const db = await idbOpen();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(IDB_KEY);
+      tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch (e) { /* ignore */ }
+}
+function persistLastChat(source) {
+  // source: {kind:'file', file:File} | {kind:'text', text}
+  const payload = {
+    kind: source.kind,
+    fileName: state.fileName || '',
+    text: source.kind === 'text' ? source.text : undefined,
+    fileBlob: source.kind === 'file' ? source.file : undefined,
+    meSender: state.meSender, otherSender: state.otherSender,
+    displayName: state.customDisplayName, statusText: state.statusText,
+    savedAt: Date.now()
+  };
+  idbSet(payload);
+}
+
+/* ================= File extraction ================= */
+async function extractTextFromDocx(file) {
+  await loadScriptOnce('https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js');
+  if (typeof window.mammoth === 'undefined') throw new Error('مكتبة قراءة ملفات Word لم يتم تحميلها — تأكد من الإنترنت وحاول تاني');
+  setFileProgress(true, 'جاري قراءة ملف Word...', 30);
+  const arrayBuffer = await file.arrayBuffer();
+  setFileProgress(true, 'جاري استخراج النص...', 70);
+  const result = await window.mammoth.extractRawText({ arrayBuffer });
+  setFileProgress(true, 'اكتمل استخراج النص ✅', 100);
+  return result.value || '';
+}
+
+async function extractTextFromPdf(file) {
+  await loadScriptOnce('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');
+  if (typeof window.pdfjsLib === 'undefined') throw new Error('مكتبة قراءة ملفات PDF لم يتم تحميلها — تأكد من الإنترنت وحاول تاني');
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  setFileProgress(true, 'جاري فتح ملف PDF...', 5);
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const allLines = [];
+  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+    setFileProgress(true, 'جاري قراءة صفحة ' + pageNum + ' من ' + pdf.numPages + '...', (pageNum / pdf.numPages) * 100);
+    const page = await pdf.getPage(pageNum);
+    const textContent = await page.getTextContent();
+    const buckets = [];
+    const yTolerance = 3.5;
+    for (const item of textContent.items) {
+      if (!item.str) continue;
+      const y = item.transform ? item.transform[5] : 0;
+      const x = item.transform ? item.transform[4] : 0;
+      let bucket = buckets.find(b => Math.abs(b.y - y) <= yTolerance);
+      if (!bucket) { bucket = { y, items: [] }; buckets.push(bucket); }
+      bucket.items.push({ x, str: item.str });
+    }
+    buckets.sort((a, b) => b.y - a.y); // top to bottom
+    for (const bucket of buckets) {
+      const joined = bucket.items.map(it => it.str).join(' ');
+      // Arabic lines: fragments are stored right-to-left; reverse item order
+      const isArabic = /[\u0600-\u06FF]/.test(joined);
+      const ordered = isArabic ? bucket.items.slice().sort((a, b) => b.x - a.x) : bucket.items.slice().sort((a, b) => a.x - b.x);
+      const lineText = ordered.map(it => it.str).join(' ').replace(/\s{2,}/g, ' ').trim();
+      if (lineText) allLines.push(lineText);
+    }
+  }
+  return allLines.join('\n');
+}
+
+async function extractFromZip(file) {
+  await loadScriptOnce('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js');
+  if (typeof window.JSZip === 'undefined') throw new Error('مكتبة قراءة ملفات ZIP لم يتم تحميلها — تأكد من الإنترنت وحاول تاني');
+  setFileProgress(true, 'جاري فتح ملف ZIP...', 15);
+  const zip = await window.JSZip.loadAsync(file);
+  const names = Object.keys(zip.files).filter(n => !zip.files[n].dir);
+  const txtNames = names.filter(n => /\.txt$/i.test(n));
+  if (txtNames.length === 0) throw new Error('ملف الـ ZIP مش لاقيين فيه ملف محادثة TXT — اتأكد إنه تصدير واتساب');
+  // Prefer _chat.txt, else the largest txt
+  let chatName = txtNames.find(n => /(^|\/)_chat\.txt$/i.test(n)) || txtNames[0];
+  if (txtNames.length > 1 && !/_chat\.txt$/i.test(chatName)) {
+    let best = chatName, bestSize = -1;
+    for (const n of txtNames) {
+      const size = (zip.files[n]._data && zip.files[n]._data.uncompressedSize) || 0;
+      if (size > bestSize) { bestSize = size; best = n; }
+    }
+    chatName = best;
+  }
+  setFileProgress(true, 'جاري استخراج المحادثة والوسائط...', 45);
+  const text = await zip.files[chatName].async('string');
+
+  // Load media into object URLs keyed by basename
+  clearMediaMap();
+  const mediaNames = names.filter(n => /\.(jpe?g|png|gif|webp|mp4|mov|3gp|opus|ogg|mp3|m4a|aac)$/i.test(n));
+  let done = 0;
+  for (const n of mediaNames) {
+    const blob = await zip.files[n].async('blob');
+    const url = URL.createObjectURL(blob);
+    const base = n.split('/').pop();
+    state.mediaMap.set(base, url);
+    state.mediaObjectUrls.push(url);
+    done++;
+    setFileProgress(true, 'جاري تجهيز الوسائط (' + done + '/' + mediaNames.length + ')...', 45 + (done / Math.max(1, mediaNames.length)) * 50);
+  }
+  setFileProgress(true, 'اكتمل الاستخراج ✅', 100);
+  return text;
+}
+
+function clearMediaMap() {
+  state.mediaObjectUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
+  state.mediaObjectUrls = [];
+  state.mediaMap = new Map();
+}
+
+async function handleSelectedFile(file, opts = {}) {
+  if (!file) return;
+  const nameLower = (file.name || '').toLowerCase();
+  try {
+    let extractedText = '';
+    if (nameLower.endsWith('.doc')) {
+      showToast('ملفات Word القديمة (.doc) مش مدعومة — افتح الملف واحفظه بصيغة .docx وبعدين ارفعه ⚠️', 4200);
+      return;
+    }
+    if (nameLower.endsWith('.docx')) extractedText = await extractTextFromDocx(file);
+    else if (nameLower.endsWith('.pdf')) extractedText = await extractTextFromPdf(file);
+    else if (nameLower.endsWith('.zip')) extractedText = await extractFromZip(file);
+    else if (nameLower.endsWith('.txt') || file.type === 'text/plain') {
+      clearMediaMap();
+      setFileProgress(true, 'جاري قراءة الملف النصي...', 50);
+      extractedText = await file.text();
+      setFileProgress(true, 'اكتمل التحميل ✅', 100);
+    } else {
+      showToast('صيغة الملف غير مدعومة. اختر TXT أو ZIP أو Word (.docx) أو PDF ⚠️', 3400);
+      return;
+    }
+    setTimeout(() => setFileProgress(false), 350);
+    const ok = loadChatData(extractedText, { fileName: file.name, restored: opts.restored });
+    if (ok && !opts.restored) persistLastChat({ kind: 'file', file });
+    if (ok && opts.savedChoices) applySavedChoices(opts.savedChoices);
+  } catch (err) {
+    console.error('File extraction error:', err);
+    setFileProgress(false);
+    showToast(err.message || 'حدث خطأ أثناء قراءة الملف ❌', 3800);
+  }
+}
+
+/* ================= Chat loading ================= */
+function loadChatData(rawText, opts = {}) {
+  const parsed = WAParser.parseWhatsAppText(rawText);
+  const realMsgs = parsed.messages.filter(m => m.type === 'msg');
+  if (parsed.messages.length === 0 || realMsgs.length === 0) {
+    showToast('مش لاقيين رسائل في الملف ده — اتأكد إنه ملف تصدير محادثة واتساب (أو حوار بصيغة «الاسم: الرسالة») ⚠️', 4600);
+    return false;
+  }
+
+  stopAutoScroll();
+  state.messages = parsed.messages;
+  state.senders = parsed.senders;
+  state.senderCounts = parsed.senderCounts;
+  state.fileName = opts.fileName || '';
+  state.isGroup = parsed.senders.length > 2;
+
+  // Decide "me" vs "other": filename hint first ("WhatsApp Chat with X")
+  const hintedOther = WAParser.guessOtherFromFileName(state.fileName);
+  if (hintedOther && parsed.senders.includes(hintedOther)) {
+    state.otherSender = hintedOther;
+    state.meSender = parsed.senders.find(s => s !== hintedOther) || '';
+  } else if (parsed.senders.length === 2) {
+    state.otherSender = parsed.senders[0];
+    state.meSender = parsed.senders[1];
+  } else {
+    state.meSender = parsed.senders[0] || '';
+    state.otherSender = parsed.senders[1] || parsed.senders[0] || '';
+  }
+
+  if (state.isGroup) {
+    state.customDisplayName = cleanGroupName(state.fileName) || 'مجموعة واتساب';
+    state.statusText = parsed.senders.join('، ');
+  } else {
+    state.customDisplayName = state.otherSender || 'محادثة واتساب';
+    state.statusText = 'متصل الآن';
+  }
+  el.inputDisplayName.value = state.customDisplayName;
+  el.inputStatusText.value = state.statusText;
+
+  populateSenderSelects();
+  updateHeaderUI();
+  updateStatsUI();
+  el.btnCloseImport.classList.add('visible');
+  el.importModal.classList.remove('open');
+  el.searchInput.value = '';
+  el.searchCount.textContent = '0/0';
+
+  renderMessages('').then(() => {
+    el.chatContainer.scrollTop = 0;
+    updateProgressUI();
+    if (opts.restored) showToast('استعدنا آخر محادثة كنت بتقراها 📖');
+    else showToast('تم تحميل ' + realMsgs.length.toLocaleString('ar-EG') + ' رسالة ✅' + (state.isGroup ? ' — دي محادثة مجموعة 👥' : ''));
+    if (!hintedOther && parsed.senders.length === 2 && !opts.restored) {
+      setTimeout(() => showToast('لو اتجاه الرسائل معكوس، بدّل الطرفين من الإعدادات ⇄', 3600), 2600);
+    }
+  });
+  return true;
+}
+
+function cleanGroupName(fileName) {
+  if (!fileName) return '';
+  let n = fileName.replace(/\.(txt|zip|docx|pdf)$/i, '')
+    .replace(/^WhatsApp Chat with /i, '').replace(/^محادثة واتساب مع /, '')
+    .replace(/^_chat$/i, '').trim();
+  return n === '_chat' ? '' : n;
+}
+
+function applySavedChoices(saved) {
+  if (!saved) return;
+  if (saved.meSender && state.senders.includes(saved.meSender)) state.meSender = saved.meSender;
+  if (saved.otherSender && state.senders.includes(saved.otherSender)) state.otherSender = saved.otherSender;
+  if (saved.displayName) { state.customDisplayName = saved.displayName; el.inputDisplayName.value = saved.displayName; }
+  if (saved.statusText) { state.statusText = saved.statusText; el.inputStatusText.value = saved.statusText; }
+  populateSenderSelects();
+  updateHeaderUI();
+  renderMessages(el.searchInput.value || '');
+}
+
+function populateSenderSelects() {
+  const build = (select, selected) => {
+    select.innerHTML = '';
+    state.senders.forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s;
+      opt.textContent = s + ' (' + (state.senderCounts.get(s) || 0) + ')';
+      if (s === selected) opt.selected = true;
+      select.appendChild(opt);
+    });
+  };
+  build(el.selectMe, state.meSender);
+  build(el.selectOther, state.otherSender);
+}
+
+function updateHeaderUI() {
+  const name = state.customDisplayName || state.otherSender || 'محادثة واتساب';
+  el.headerName.textContent = name;
+  el.headerStatus.textContent = state.statusText || 'متصل الآن';
+  if (state.avatarDataUrl) {
+    el.headerAvatarImg.src = state.avatarDataUrl;
+    el.headerAvatarImg.classList.remove('hidden');
+    el.headerAvatarText.classList.add('hidden');
+  } else {
+    el.headerAvatarImg.classList.add('hidden');
+    el.headerAvatarText.classList.remove('hidden');
+    const clean = name.replace(/^~\s*/, '');
+    el.headerAvatarText.textContent = state.isGroup ? '👥' : (clean.charAt(0) || 'م');
+    el.headerAvatar.style.backgroundColor = AVATAR_COLORS[hashCode(name) % AVATAR_COLORS.length];
+  }
+}
+
+function updateStatsUI() {
+  if (state.messages.length === 0) {
+    el.statsBox.innerHTML = '<span class="stats-empty">استورد محادثة الأول عشان تظهر الإحصائيات.</span>';
+    return;
+  }
+  const msgs = state.messages.filter(m => m.type === 'msg');
+  let mediaCount = 0, deletedCount = 0;
+  msgs.forEach(m => {
+    const media = WAParser.detectMediaPlaceholder(m.text);
+    if (media) { if (media.kind === 'deleted') deletedCount++; else mediaCount++; }
+  });
+  const dates = msgs.map(m => m.date).filter(Boolean);
+  const perSender = state.senders.map(s =>
+    escapeHtml(s) + ': <b>' + (state.senderCounts.get(s) || 0).toLocaleString('ar-EG') + '</b>').join('<br />');
+  el.statsBox.innerHTML =
+    'إجمالي الرسائل: <b>' + msgs.length.toLocaleString('ar-EG') + '</b>' +
+    (mediaCount ? ' — وسائط: <b>' + mediaCount.toLocaleString('ar-EG') + '</b>' : '') +
+    (deletedCount ? ' — محذوفة: <b>' + deletedCount.toLocaleString('ar-EG') + '</b>' : '') + '<br />' +
+    (dates.length ? 'من <b>' + escapeHtml(dates[0]) + '</b> إلى <b>' + escapeHtml(dates[dates.length - 1]) + '</b><br />' : '') +
+    perSender;
+}
+
+/* ================= Rendering ================= */
+const URL_RE = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/g;
+
+function buildBodyHtml(text, queryLower) {
+  // Segment-based: escape each segment, wrap URLs, wrap search hits.
+  const segments = String(text).split(URL_RE);
+  let html = '';
+  let hit = false;
+  segments.forEach(seg => {
+    if (!seg) return;
+    const isUrl = /^(https?:\/\/|www\.)/.test(seg);
+    if (isUrl) {
+      const href = seg.startsWith('www.') ? 'https://' + seg : seg;
+      html += '<a href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(seg) + '</a>';
+      return;
+    }
+    let safe = escapeHtml(seg);
+    if (queryLower) {
+      const idx = seg.toLowerCase().indexOf(queryLower);
+      if (idx >= 0) {
+        hit = true;
+        // Highlight on the raw segment, escaping each piece separately
+        let out = '', pos = 0;
+        const lower = seg.toLowerCase();
+        while (true) {
+          const i = lower.indexOf(queryLower, pos);
+          if (i < 0) { out += escapeHtml(seg.slice(pos)); break; }
+          out += escapeHtml(seg.slice(pos, i)) + '<mark class="search-hit">' + escapeHtml(seg.slice(i, i + queryLower.length)) + '</mark>';
+          pos = i + queryLower.length;
+        }
+        safe = out;
+      }
+    }
+    html += safe;
+  });
+  return { html, hit };
+}
+
+function shouldShowNames() {
+  if (state.showNamesMode === 'on') return true;
+  if (state.showNamesMode === 'off') return false;
+  return state.senders.length > 2;
+}
+
+function buildMessageRow(m, ctx) {
+  const isMe = m.sender === state.meSender && state.meSender !== '';
+  const isFirstInGroup = m.sender !== ctx.lastSender;
+  ctx.lastSender = m.sender;
+
+  const row = document.createElement('div');
+  row.className = 'msg-row ' + (isMe ? 'me' : 'other') + (isFirstInGroup ? ' first' : '');
+  row.dataset.date = m.date || '';
+  row.dataset.sender = m.sender;
+
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble ' + (isMe ? 'msg-out' : 'msg-in') + (isFirstInGroup ? ' has-tail' : '');
+
+  if (!isMe && isFirstInGroup && shouldShowNames() && m.sender) {
+    const nameDiv = document.createElement('div');
+    nameDiv.className = 'sender-name';
+    nameDiv.style.color = senderColor(m.sender);
+    nameDiv.textContent = m.sender;
+    bubble.appendChild(nameDiv);
+  }
+
+  const bodyDiv = document.createElement('div');
+  bodyDiv.className = 'msg-body';
+  const media = WAParser.detectMediaPlaceholder(m.text);
+
+  if (media && media.kind === 'deleted') {
+    bodyDiv.innerHTML = '<span class="deleted-text">🚫 تم حذف هذه الرسالة</span>';
+  } else if (media) {
+    const url = media.fileName ? state.mediaMap.get(media.fileName) : null;
+    if (url && media.kind === 'image') {
+      bodyDiv.innerHTML = '<img class="media-img" src="' + url + '" alt="' + escapeHtml(media.fileName) + '" loading="lazy" />';
+    } else if (url && media.kind === 'sticker') {
+      bodyDiv.innerHTML = '<img class="media-img" src="' + url + '" alt="ملصق" loading="lazy" style="max-width:160px" />';
+    } else if (url && media.kind === 'video') {
+      bodyDiv.innerHTML = '<video class="media-video" src="' + url + '" controls preload="metadata"></video>';
+    } else if (url && media.kind === 'audio') {
+      bodyDiv.innerHTML = '<audio class="media-audio" src="' + url + '" controls preload="metadata"></audio>';
+    } else {
+      bodyDiv.innerHTML = '<span class="media-chip"><span>' + media.icon + '</span><span>' + escapeHtml(media.label) + '</span></span>';
+    }
+    if (media.caption) {
+      const cap = document.createElement('div');
+      cap.className = 'media-caption';
+      const built = buildBodyHtml(media.caption, ctx.queryLower);
+      cap.innerHTML = built.html;
+      if (built.hit) ctx.hits.push(row);
+      bodyDiv.appendChild(cap);
+    }
+  } else {
+    const emojiCount = WAParser.getEmojiOnlyCount(m.text);
+    if (emojiCount > 0 && !ctx.queryLower) {
+      bodyDiv.classList.add('emoji-only-' + emojiCount);
+      bodyDiv.textContent = m.text.trim();
+    } else {
+      const built = buildBodyHtml(m.text.trim(), ctx.queryLower);
+      bodyDiv.innerHTML = built.html;
+      if (built.hit) ctx.hits.push(row);
+    }
+  }
+
+  const metaDiv = document.createElement('div');
+  metaDiv.className = 'msg-meta';
+  metaDiv.innerHTML = '<span class="msg-time">' + escapeHtml(m.time) + '</span>' +
+    (isMe ? '<svg class="msg-ticks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L7 17l-5-5"/><path d="M22 10l-7.5 7.5L13 16"/></svg>' : '');
+
+  bubble.appendChild(bodyDiv);
+  bubble.appendChild(metaDiv);
+  row.appendChild(bubble);
+  return row;
+}
+
+async function renderMessages(query) {
+  const token = ++state.renderToken;
+  const queryLower = (query || '').trim().toLowerCase();
+  state.searchMatches = [];
+  state.currentMatchIdx = -1;
+  el.messagesList.innerHTML = '';
+
+  if (state.messages.length === 0) {
+    el.messagesList.innerHTML = '<p class="empty-hint">لسه مفيش محادثة معروضة 💬</p>';
+    return;
+  }
+
+  const ctx = { lastSender: '', lastDate: null, queryLower, hits: state.searchMatches };
+  const CHUNK = 350;
+  const total = state.messages.length;
+  const showProgress = total > 3000;
+
+  for (let start = 0; start < total; start += CHUNK) {
+    if (token !== state.renderToken) return; // superseded render
+    const fragment = document.createDocumentFragment();
+    const end = Math.min(total, start + CHUNK);
+    for (let i = start; i < end; i++) {
+      const m = state.messages[i];
+      if (m.date && m.date !== ctx.lastDate) {
+        ctx.lastDate = m.date;
+        ctx.lastSender = '';
+        const dw = document.createElement('div');
+        dw.className = 'date-pill-wrap';
+        dw.innerHTML = '<span class="date-pill">' + escapeHtml(m.date) + '</span>';
+        fragment.appendChild(dw);
+      }
+      if (m.type === 'system') {
+        ctx.lastSender = '';
+        const sw = document.createElement('div');
+        sw.className = 'system-wrap';
+        sw.innerHTML = '<span class="system-pill">' + escapeHtml(m.text) + '</span>';
+        fragment.appendChild(sw);
+        continue;
+      }
+      fragment.appendChild(buildMessageRow(m, ctx));
+    }
+    el.messagesList.appendChild(fragment);
+    if (showProgress && end < total) showToast('جاري عرض الرسائل... ' + Math.round((end / total) * 100) + '%', 900);
+    if (end < total) await new Promise(r => requestAnimationFrame(r));
+  }
+  if (token !== state.renderToken) return;
+
+  if (state.emojiMode === 'twemoji') {
+    try {
+      await loadScriptOnce('https://cdn.jsdelivr.net/npm/twemoji@14.0.2/dist/twemoji.min.js');
+      if (window.twemoji) window.twemoji.parse(el.messagesList, { folder: 'svg', ext: '.svg' });
+    } catch (e) { console.warn('Twemoji fallback to native:', e); }
+  }
+
+  rebuildRowOffsets();
+  updateStickyDate();
+
+  if (queryLower) {
+    if (state.searchMatches.length > 0) jumpToSearchMatch(0);
+    else el.searchCount.textContent = '0/0';
+  }
+}
+
+/* ================= Sticky date ================= */
+function rebuildRowOffsets() {
+  state.rowOffsets = [];
+  el.messagesList.querySelectorAll('.msg-row').forEach(row => {
+    state.rowOffsets.push({ top: row.offsetTop, date: row.dataset.date || '' });
+  });
+}
+function updateStickyDate() {
+  if (state.rowOffsets.length === 0) { el.stickyDate.classList.remove('visible'); return; }
+  const y = el.chatContainer.scrollTop + 60;
+  let lo = 0, hi = state.rowOffsets.length - 1, ans = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (state.rowOffsets[mid].top <= y) { ans = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  const date = state.rowOffsets[ans].date;
+  if (date) {
+    el.stickyDateText.textContent = date;
+    el.stickyDate.classList.add('visible');
+    clearTimeout(state.stickyFadeTimer);
+    state.stickyFadeTimer = setTimeout(() => el.stickyDate.classList.remove('visible'), 1400);
+  } else {
+    el.stickyDate.classList.remove('visible');
+  }
+}
+
+/* ================= Search ================= */
+function jumpToSearchMatch(idx) {
+  if (state.searchMatches.length === 0) return;
+  state.currentMatchIdx = ((idx % state.searchMatches.length) + state.searchMatches.length) % state.searchMatches.length;
+  el.messagesList.querySelectorAll('mark.search-hit.active-hit').forEach(mk => mk.classList.remove('active-hit'));
+  const targetRow = state.searchMatches[state.currentMatchIdx];
+  targetRow.querySelectorAll('mark.search-hit').forEach(mk => mk.classList.add('active-hit'));
+  targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.searchCount.textContent = (state.currentMatchIdx + 1) + '/' + state.searchMatches.length;
+}
+
+/* ================= Auto-scroll ================= */
+async function acquireWakeLock() {
+  try {
+    if ('wakeLock' in navigator && !state.wakeLock) {
+      state.wakeLock = await navigator.wakeLock.request('screen');
+      state.wakeLock.addEventListener('release', () => { state.wakeLock = null; });
+    }
+  } catch (e) { /* unsupported / denied */ }
+}
+function releaseWakeLock() {
+  if (state.wakeLock) { state.wakeLock.release().catch(() => {}); state.wakeLock = null; }
+}
+
+function startAutoScroll() {
+  if (state.messages.length === 0) { showToast('استورد محادثة الأول 💬'); return; }
+  const maxScroll = el.chatContainer.scrollHeight - el.chatContainer.clientHeight;
+  if (maxScroll > 0 && el.chatContainer.scrollTop >= maxScroll - 2) {
+    el.chatContainer.scrollTop = 0; // at the end: restart from the top
+    showToast('بنبدأ من الأول 🔁');
+  }
+  state.isPlaying = true;
+  updatePlayButtonUI();
+  acquireWakeLock();
+  if (state.scrollMode === 'step') {
+    scheduleStep(300);
+  } else {
+    state.lastFrameTime = performance.now();
+    state.scrollAccumulator = 0;
+    if (!state.rafId) state.rafId = requestAnimationFrame(autoScrollStep);
+  }
+}
+function stopAutoScroll() {
+  state.isPlaying = false;
+  if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = null; }
+  if (state.stepTimer) { clearTimeout(state.stepTimer); state.stepTimer = null; }
+  releaseWakeLock();
+  updatePlayButtonUI();
+}
+function autoScrollStep(now) {
+  if (!state.isPlaying || state.scrollMode !== 'smooth') { state.rafId = null; return; }
+  const dt = Math.min((now - state.lastFrameTime) / 1000, 0.1);
+  state.lastFrameTime = now;
+  if (!state.isUserTouching) {
+    state.scrollAccumulator += state.speedPxPerSec * dt;
+    const px = Math.floor(state.scrollAccumulator);
+    if (px >= 1) {
+      el.chatContainer.scrollTop += px;
+      state.scrollAccumulator -= px;
+    }
+    const maxScroll = el.chatContainer.scrollHeight - el.chatContainer.clientHeight;
+    if (maxScroll > 0 && el.chatContainer.scrollTop >= maxScroll - 1) {
+      stopAutoScroll();
+      showToast('وصلنا لنهاية المحادثة 🏁');
+      return;
+    }
+  }
+  state.rafId = requestAnimationFrame(autoScrollStep);
+}
+function scheduleStep(delay) {
+  if (state.stepTimer) clearTimeout(state.stepTimer);
+  state.stepTimer = setTimeout(stepToNextMessage, delay);
+}
+function stepToNextMessage() {
+  if (!state.isPlaying || state.scrollMode !== 'step') return;
+  if (state.isUserTouching) { scheduleStep(400); return; }
+  const rows = el.messagesList.querySelectorAll('.msg-row');
+  const viewTop = el.chatContainer.scrollTop + 70;
+  let target = null;
+  for (const row of rows) {
+    if (row.offsetTop > viewTop + 4) { target = row; break; }
+  }
+  if (!target) {
+    stopAutoScroll();
+    showToast('وصلنا لنهاية المحادثة 🏁');
+    return;
+  }
+  el.chatContainer.scrollTo({ top: Math.max(0, target.offsetTop - 64), behavior: 'smooth' });
+  scheduleStep(state.stepDelayMs);
+}
+function setScrollMode(mode, announce = true) {
+  const wasPlaying = state.isPlaying;
+  if (wasPlaying) stopAutoScroll();
+  state.scrollMode = mode;
+  el.btnStepMode.classList.toggle('active', mode === 'step');
+  el.stepDelayRow.classList.toggle('open', mode === 'step');
+  if (announce) showToast(mode === 'step' ? 'وضع رسالة رسالة: هنقف عند كل رسالة ⏭️' : 'وضع السكرول الانسيابي 🌊');
+  saveSettings();
+  if (wasPlaying) startAutoScroll();
+}
+function updatePlayButtonUI() {
+  el.playIcon.textContent = state.isPlaying ? '⏸' : '▶';
+  el.playLabel.textContent = state.isPlaying ? 'إيقاف' : 'تشغيل';
+}
+function updateProgressUI() {
+  const maxScroll = el.chatContainer.scrollHeight - el.chatContainer.clientHeight;
+  if (maxScroll <= 0) { el.progressSlider.value = 0; el.progressText.textContent = '0%'; return; }
+  const ratio = Math.min(1, Math.max(0, el.chatContainer.scrollTop / maxScroll));
+  el.progressSlider.value = Math.round(ratio * 1000);
+  el.progressText.textContent = Math.round(ratio * 100) + '%';
+}
+
+/* Touch / wheel interplay */
+function handleUserTouchStart() {
+  clearTimeout(state.touchResumeTimer);
+  state.isUserTouching = true;
+  if (state.isPlaying && !state.autoResumeOnTouch) stopAutoScroll();
+}
+function handleUserTouchEnd() {
+  clearTimeout(state.touchResumeTimer);
+  state.touchResumeTimer = setTimeout(() => {
+    state.isUserTouching = false;
+    state.lastFrameTime = performance.now();
+    state.scrollAccumulator = 0;
+  }, 400);
+}
+el.chatContainer.addEventListener('touchstart', handleUserTouchStart, { passive: true });
+el.chatContainer.addEventListener('touchend', handleUserTouchEnd, { passive: true });
+el.chatContainer.addEventListener('mousedown', handleUserTouchStart);
+el.chatContainer.addEventListener('mouseup', handleUserTouchEnd);
+el.chatContainer.addEventListener('wheel', () => { handleUserTouchStart(); handleUserTouchEnd(); }, { passive: true });
+let scrollRaf = null;
+el.chatContainer.addEventListener('scroll', () => {
+  if (scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => { scrollRaf = null; updateProgressUI(); updateStickyDate(); });
+}, { passive: true });
+el.chatContainer.addEventListener('click', () => {
+  if (!document.body.classList.contains('clean-mode')) return;
+  const now = Date.now();
+  if (now - state.lastTapTime < 320) {
+    document.body.classList.remove('clean-mode');
+    showToast('تم إظهار شريط التحكم');
+  }
+  state.lastTapTime = now;
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.isPlaying) acquireWakeLock();
+});
+window.addEventListener('resize', () => rebuildRowOffsets());
+
+/* ================= Demo chats ================= */
+const DEMO_CHAT_TXT = `12/05/2025, 9:15 م - الرسائل والمكالمات مشفرة تماماً بين الطرفين. لا يمكن لأي طرف ثالث قراءتها.
+12/05/2025, 9:16 م - كريم: إيه الأخبار يا عمنا؟ واحشني جداً والله 😍🔥
+12/05/2025, 9:17 م - عمر: حبيبي يا كيمو! ❤️‍🔥
+12/05/2025, 9:17 م - عمر: والله الدنيا كانت زحمة شوية في الشغل الفترة اللي فاتت 🤦‍♂️
+12/05/2025, 9:18 م - كريم: 😂😂
+12/05/2025, 9:18 م - كريم: كلنا في الهوا سوا، بس قولي.. مش ناويين نتجمع الأسبوع ده؟ 🍕☕
+12/05/2025, 9:19 م - عمر: أكيد طبعاً! يوم الخميس بالليل مناسب جداً بالنسبالي 🙌✨
+12/05/2025, 9:20 م - عمر: هجيب معايا الأهل الأول نوصلهم عند البيت 👨‍👩‍👧 وبعدين أعدي عليك علطول 🚗💨
+12/05/2025, 9:21 م - كريم: 🥹❤️
+12/05/2025, 9:22 م - كريم: خلاص اتفقنا، هحجز الترابيزة في المكان الجديد اللي قولتلك عليه
+والأكل هناك تحفة بجد 😋🍔
+12/05/2025, 9:23 م - عمر: <الوسائط غير مدرجة>
+12/05/2025, 9:23 م - عمر: شوفت الماتش إمبارح؟ ⚽🇪🇬
+12/05/2025, 9:24 م - كريم: يا نهار أبيض على الجون الأخير! 🤯🔥
+12/05/2025, 9:25 م - عمر: 🤣👏🎉
+13/05/2025, 11:02 ص - كريم: صباح الفل ☀️☕ جاهز لخروجة الخميس؟
+13/05/2025, 11:05 ص - عمر: صباح الجمال! جاهز ومستعد 100% 💪😎`;
+
+const DEMO_GROUP_TXT = `14/05/2025, 8:00 م - الرسائل والمكالمات مشفرة تماماً بين الطرفين.
+14/05/2025, 8:01 م - سارة: يا جماعة، مين جاي رحلة يوم الجمعة؟ 🏖️
+14/05/2025, 8:02 م - أحمد: أنا جاي أكيد 🙋‍♂️
+14/05/2025, 8:02 م - منى: وأنا كمان! هجيب الكاميرا 📸
+14/05/2025, 8:03 م - عمر: تمام، هحجز العربية ونتقابل ٧ الصبح عند الكوبري 🚗
+14/05/2025, 8:04 م - سارة: IMG-20250514-WA0007.jpg (file attached)
+دي صورة المكان اللي هنروحه 😍
+14/05/2025, 8:05 م - أحمد: تحفة! 🔥🔥
+14/05/2025, 8:06 م - منى: PTT-20250514-WA0003.opus (file attached)
+14/05/2025, 8:07 م - عمر: سمعتها، تمام كده 👍
+14/05/2025, 8:08 م - سارة: حد يعرف الطقس هيبقى عامل إزاي؟
+14/05/2025, 8:09 م - أحمد: مشمس طول اليوم ☀️😎
+15/05/2025, 9:30 ص - منى: صباح الخير يا أحلى جروب ☕🌸
+15/05/2025, 9:31 ص - عمر: صباح النور! جاهزين لبكرة؟ 💪
+15/05/2025, 9:32 ص - سارة: جاهزين جداً 🎉🎉🎉`;
+
+/* ================= Theme ================= */
+function applyTheme(theme) {
+  document.body.classList.remove('theme-wa-dark', 'theme-wa-light', 'theme-purple-dark');
+  state.theme = theme;
+  document.body.classList.add(theme);
+  document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b.dataset.theme === theme));
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', theme === 'theme-wa-light' ? '#008069' : theme === 'theme-purple-dark' ? '#171326' : '#0b141a');
+}
+
+/* ================= Events: import ================= */
+el.fileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  handleSelectedFile(file);
+  e.target.value = '';
+});
+['dragenter', 'dragover'].forEach(evt => el.dropZone.addEventListener(evt, (e) => {
+  e.preventDefault(); e.stopPropagation(); el.dropZone.classList.add('dragging');
+}));
+['dragleave', 'drop'].forEach(evt => el.dropZone.addEventListener(evt, (e) => {
+  e.preventDefault(); e.stopPropagation(); el.dropZone.classList.remove('dragging');
+}));
+el.dropZone.addEventListener('drop', (e) => {
+  const file = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files[0] : null;
+  if (file) handleSelectedFile(file);
+});
+el.btnParsePasted.addEventListener('click', () => {
+  const text = el.pasteInput.value.trim();
+  if (!text) { showToast('من فضلك الصق نص المحادثة أولاً'); return; }
+  clearMediaMap();
+  if (loadChatData(text, { fileName: '' })) persistLastChat({ kind: 'text', text });
+});
+el.btnLoadDemo.addEventListener('click', () => { clearMediaMap(); loadChatData(DEMO_CHAT_TXT, { fileName: 'WhatsApp Chat with كريم.txt' }); });
+el.btnLoadDemoGroup.addEventListener('click', () => { clearMediaMap(); loadChatData(DEMO_GROUP_TXT, { fileName: 'رحلة الجمعة.txt' }); });
+el.btnOpenImport.addEventListener('click', () => el.importModal.classList.add('open'));
+el.btnCloseImport.addEventListener('click', () => el.importModal.classList.remove('open'));
+el.importModal.addEventListener('click', (e) => {
+  if (e.target === el.importModal && state.messages.length > 0) el.importModal.classList.remove('open');
+});
+
+/* ================= Events: dock ================= */
+el.btnPlayPause.addEventListener('click', () => { state.isPlaying ? stopAutoScroll() : startAutoScroll(); });
+el.speedSlider.addEventListener('input', (e) => {
+  state.speedPxPerSec = Number(e.target.value);
+  el.speedValueLabel.textContent = state.speedPxPerSec + ' px/s';
+  saveSettings();
+});
+document.querySelectorAll('.preset-btn').forEach(btn => btn.addEventListener('click', () => {
+  state.speedPxPerSec = Number(btn.dataset.speed);
+  el.speedSlider.value = state.speedPxPerSec;
+  el.speedValueLabel.textContent = state.speedPxPerSec + ' px/s';
+  saveSettings();
+}));
+el.progressSlider.addEventListener('input', (e) => {
+  const maxScroll = el.chatContainer.scrollHeight - el.chatContainer.clientHeight;
+  if (maxScroll > 0) {
+    el.chatContainer.scrollTop = (Number(e.target.value) / 1000) * maxScroll;
+    state.scrollAccumulator = 0;
+    state.lastFrameTime = performance.now();
+  }
+});
+el.btnJumpTop.addEventListener('click', () => {
+  const far = el.chatContainer.scrollTop > 4000;
+  el.chatContainer.scrollTo({ top: 0, behavior: far ? 'auto' : 'smooth' });
+});
+el.btnJumpBottom.addEventListener('click', () => {
+  const far = (el.chatContainer.scrollHeight - el.chatContainer.scrollTop) > 4000;
+  el.chatContainer.scrollTo({ top: el.chatContainer.scrollHeight, behavior: far ? 'auto' : 'smooth' });
+});
+el.btnStepMode.addEventListener('click', () => setScrollMode(state.scrollMode === 'step' ? 'smooth' : 'step'));
+el.stepDelaySlider.addEventListener('input', (e) => {
+  state.stepDelayMs = Number(e.target.value);
+  el.stepDelayLabel.textContent = (state.stepDelayMs / 1000).toFixed(1).replace(/\.0$/, '') + ' ث';
+  saveSettings();
+});
+el.btnCleanMode.addEventListener('click', () => {
+  document.body.classList.add('clean-mode');
+  showToast('وضع التصوير النظيف: اضغط مرتين على الشاشة للعودة 🎥', 2800);
+});
+el.btnExitCleanPill.addEventListener('click', () => document.body.classList.remove('clean-mode'));
+
+/* ================= Events: settings ================= */
+function openSettings() { el.settingsModal.classList.add('open'); }
+function closeSettings() { el.settingsModal.classList.remove('open'); }
+el.btnOpenSettings.addEventListener('click', openSettings);
+el.btnCloseSettings.addEventListener('click', closeSettings);
+el.settingsModal.addEventListener('click', (e) => { if (e.target === el.settingsModal) closeSettings(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeSettings();
+    if (state.messages.length > 0) el.importModal.classList.remove('open');
+    document.body.classList.remove('clean-mode');
+  }
+  if (e.key === ' ' && state.messages.length > 0 && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+    e.preventDefault();
+    state.isPlaying ? stopAutoScroll() : startAutoScroll();
+  }
+});
+
+el.selectMe.addEventListener('change', (e) => { state.meSender = e.target.value; renderMessages(el.searchInput.value); persistChoices(); });
+el.selectOther.addEventListener('change', (e) => {
+  state.otherSender = e.target.value;
+  if (!state.isGroup) {
+    state.customDisplayName = state.otherSender;
+    el.inputDisplayName.value = state.customDisplayName;
+  }
+  updateHeaderUI();
+  renderMessages(el.searchInput.value);
+  persistChoices();
+});
+el.btnSwapSenders.addEventListener('click', () => {
+  const t = state.meSender; state.meSender = state.otherSender; state.otherSender = t;
+  if (!state.isGroup) { state.customDisplayName = state.otherSender; el.inputDisplayName.value = state.customDisplayName; }
+  populateSenderSelects(); updateHeaderUI(); renderMessages(el.searchInput.value);
+  persistChoices();
+  showToast('تم تبديل الطرفين ⇄');
+});
+function persistChoices() {
+  idbGet().then(saved => {
+    if (!saved) return;
+    saved.meSender = state.meSender; saved.otherSender = state.otherSender;
+    saved.displayName = state.customDisplayName; saved.statusText = state.statusText;
+    idbSet(saved);
+  });
+}
+el.toggleFlipSides.addEventListener('change', (e) => {
+  state.flipSides = e.target.checked;
+  document.body.classList.toggle('flip-sides', state.flipSides);
+  saveSettings();
+});
+el.selectShowNames.addEventListener('change', (e) => {
+  state.showNamesMode = e.target.value;
+  saveSettings();
+  renderMessages(el.searchInput.value);
+});
+el.inputDisplayName.addEventListener('input', (e) => { state.customDisplayName = e.target.value; updateHeaderUI(); });
+el.inputStatusText.addEventListener('input', (e) => { state.statusText = e.target.value; updateHeaderUI(); });
+el.avatarFileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => { state.avatarDataUrl = ev.target.result; updateHeaderUI(); showToast('تم تحديث صورة البروفايل 🖼️'); };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+});
+el.btnClearAvatar.addEventListener('click', () => { state.avatarDataUrl = ''; updateHeaderUI(); });
+document.querySelectorAll('.emoji-mode-btn').forEach(btn => btn.addEventListener('click', () => {
+  state.emojiMode = btn.dataset.emojiMode;
+  document.querySelectorAll('.emoji-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+  saveSettings();
+  renderMessages(el.searchInput.value);
+  showToast(state.emojiMode === 'twemoji' ? 'تم تفعيل إيموجي Twemoji SVG' : 'تم تفعيل إيموجي الجهاز');
+}));
+el.toggleAutoResume.addEventListener('change', (e) => { state.autoResumeOnTouch = e.target.checked; saveSettings(); });
+el.fontSizeSlider.addEventListener('input', (e) => {
+  const px = Number(e.target.value);
+  document.documentElement.style.setProperty('--msg-font-size', px + 'px');
+  el.fontSizeLabel.textContent = px + 'px';
+  saveSettings();
+  setTimeout(rebuildRowOffsets, 60);
+});
+document.querySelectorAll('.theme-btn').forEach(btn => btn.addEventListener('click', () => {
+  applyTheme(btn.dataset.theme);
+  saveSettings();
+}));
+el.btnImportNewFromSettings.addEventListener('click', () => { closeSettings(); el.importModal.classList.add('open'); });
+el.btnClearSaved.addEventListener('click', async () => {
+  await idbClear();
+  showToast('تم مسح المحادثة المحفوظة من الجهاز 🗑️');
+});
+
+/* ================= Events: search ================= */
+el.btnToggleSearch.addEventListener('click', () => {
+  el.searchBar.classList.toggle('open');
+  if (el.searchBar.classList.contains('open')) el.searchInput.focus();
+});
+el.btnCloseSearch.addEventListener('click', () => {
+  el.searchBar.classList.remove('open');
+  el.searchInput.value = '';
+  el.searchCount.textContent = '0/0';
+  renderMessages('');
+});
+el.searchInput.addEventListener('input', (e) => {
+  clearTimeout(state.searchDebounce);
+  state.searchDebounce = setTimeout(() => renderMessages(e.target.value), 220);
+});
+el.searchInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') jumpToSearchMatch(state.currentMatchIdx + (e.shiftKey ? -1 : 1));
+});
+el.btnSearchNext.addEventListener('click', () => jumpToSearchMatch(state.currentMatchIdx + 1));
+el.btnSearchPrev.addEventListener('click', () => jumpToSearchMatch(state.currentMatchIdx - 1));
+
+/* ================= PWA ================= */
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  state.deferredInstallPrompt = e;
+  el.btnInstall.classList.add('visible');
+  el.btnInstallSettings.classList.add('visible');
+});
+async function promptInstall() {
+  if (!state.deferredInstallPrompt) {
+    showToast('من قائمة المتصفح اختر «إضافة إلى الشاشة الرئيسية» 📲', 3600);
+    return;
+  }
+  state.deferredInstallPrompt.prompt();
+  await state.deferredInstallPrompt.userChoice;
+  state.deferredInstallPrompt = null;
+  el.btnInstall.classList.remove('visible');
+  el.btnInstallSettings.classList.remove('visible');
+}
+el.btnInstall.addEventListener('click', promptInstall);
+el.btnInstallSettings.addEventListener('click', promptInstall);
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    Promise.reject(new Error('standalone: no service worker')).catch(err => console.warn('SW registration failed:', err));
+  });
+}
+
+/* ================= Boot ================= */
+loadSettings();
+updatePlayButtonUI();
+(async function restoreLastChat() {
+  const saved = await idbGet();
+  if (!saved) return;
+  if (saved.kind === 'text' && saved.text) {
+    if (loadChatData(saved.text, { fileName: saved.fileName || '', restored: true })) applySavedChoices(saved);
+  } else if (saved.kind === 'file' && saved.fileBlob) {
+    const file = saved.fileBlob instanceof File ? saved.fileBlob
+      : new File([saved.fileBlob], saved.fileName || 'chat.txt', { type: saved.fileBlob.type || '' });
+    await handleSelectedFile(file, { restored: true, savedChoices: saved });
+  }
+})();
+
+</script>
+</body>
+</html>
+);
+  var ANDROID_MSG = new RegExp('^' + BIDI + DATE + '[,\\s]+' + TIME + '\\s*[-–—]\\s*([^:\\n]+?):\\s?(.*)
+  <script src="js/app.js"></script>
+</body>
+</html>
+);
+  var IOS_SYS = new RegExp('^' + BIDI + '\\[' + DATE + '[,\\s]+' + TIME + '\\]\\s*(.*)
+  <script src="js/app.js"></script>
+</body>
+</html>
+);
+  var ANDROID_SYS = new RegExp('^' + BIDI + DATE + '[,\\s]+' + TIME + '\\s*[-–—]\\s*(.*)
+  <script src="js/app.js"></script>
+</body>
+</html>
+);
+
+  // Lines WhatsApp writes itself (not a participant message). Checked against
+  // "sender: body" so a subject-change line containing a colon is not
+  // mistaken for a participant named "X changed the subject to".
+  var SYSTEM_TEXT_RES = [
+    /end-to-end encrypted/i,
+    /مشفرة تماماً|مشفرة بين الطرفين|التشفير التام/,
+    /created group/i,
+    /أنشأ المجموعة|إنشاء المجموعة|تم إنشاء المجموعة/,
+    /\badded\b/i,
+    /أضاف|تمت إضافة|اضاف/,
+    /\bremoved\b/i,
+    /أزال|تمت إزالة|ازال/,
+    /\bleft$/i,
+    /غادر المجموعة|غادر$/,
+    /changed the subject/i,
+    /غيّر موضوع|غير موضوع|تغيير موضوع/,
+    /changed this group/i,
+    /غيّر صورة المجموعة|غير صورة المجموعة/,
+    /joined using/i,
+    /انضم إلى المجموعة|انضم للمجموعة/,
+    /security code changed/i,
+    /تغيّر رمز الأمان|تغير رمز الأمان/,
+    /disappearing messages/i,
+    /الرسائل المختفية/,
+    /Missed (voice|video) call/i,
+    /مكالمة (صوتية|فيديو) فائتة/,
+    /changed their phone number/i,
+    /غيّر رقم هاتفه|غير رقم هاتفه/,
+    /now an admin/i,
+    /أصبح مشرفاً|اصبح مشرفا/
+  ];
+
+  function normalizeDigits(str) {
+    return String(str)
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+  }
+
+  function stripBidi(str) {
+    return String(str).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+  }
+
+  function looksLikeSystemText(full) {
+    for (var i = 0; i < SYSTEM_TEXT_RES.length; i++) {
+      if (SYSTEM_TEXT_RES[i].test(full)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Parse raw exported text into { messages, senders }.
+   * message: { type:'msg'|'system', date, time, sender, text }
+   */
+  function parseWhatsAppText(rawText) {
+    var normalized = String(rawText == null ? '' : rawText)
+      .replace(/^\uFEFF/, '')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n');
+    var lines = normalized.split('\n');
+    var messages = [];
+    var senderCounts = new Map();
+
+    function pushMsg(date, time, sender, body) {
+      messages.push({
+        type: 'msg',
+        date: normalizeDigits(date).trim(),
+        time: normalizeDigits(time).trim(),
+        sender: sender,
+        text: body
+      });
+      senderCounts.set(sender, (senderCounts.get(sender) || 0) + 1);
+    }
+
+    for (var i = 0; i < lines.length; i++) {
+      var rawLine = lines[i];
+      var m = rawLine.match(IOS_MSG) || rawLine.match(ANDROID_MSG);
+      if (m) {
+        var sender = stripBidi(m[3]).trim();
+        var body = m[4] == null ? '' : m[4];
+        // Guard: a system line that happens to contain ": "
+        if (sender.length > 60 || looksLikeSystemText(sender + ': ' + body)) {
+          messages.push({
+            type: 'system',
+            date: normalizeDigits(m[1]).trim(),
+            time: normalizeDigits(m[2]).trim(),
+            sender: '',
+            text: (sender + ': ' + body).trim()
+          });
+        } else {
+          pushMsg(m[1], m[2], sender, body);
+        }
+        continue;
+      }
+
+      var s = rawLine.match(IOS_SYS) || rawLine.match(ANDROID_SYS);
+      if (s) {
+        messages.push({
+          type: 'system',
+          date: normalizeDigits(s[1]).trim(),
+          time: normalizeDigits(s[2]).trim(),
+          sender: '',
+          text: stripBidi(s[3]).trim()
+        });
+        continue;
+      }
+
+      // Multi-line continuation of the previous message
+      if (messages.length > 0) {
+        messages[messages.length - 1].text += '\n' + rawLine;
+      }
+    }
+
+    // Fallback: plain dialogue "الاسم: الرسالة" (Word/PDF scripts, copied chats).
+    // Only trusted when it produces a believable conversation, so random
+    // prose with colons is not turned into fake participants.
+    if (messages.length === 0) {
+      var dialogueRe = /^([^:\n]{1,40}):\s+(.+)$/;
+      var candidates = [];
+      var candCounts = new Map();
+      for (var j = 0; j < lines.length; j++) {
+        var t = lines[j].trim();
+        if (!t) continue;
+        var dm = stripBidi(t).match(dialogueRe);
+        if (dm) {
+          var candSender = dm[1].trim();
+          var isTimeLike = /^[0-9\u0660-\u0669]{1,2}$/.test(candSender) || /^https?$/i.test(candSender);
+          if (!isTimeLike && candSender.length >= 1) {
+            candidates.push({ type: 'msg', date: '', time: '', sender: candSender, text: dm[2] });
+            candCounts.set(candSender, (candCounts.get(candSender) || 0) + 1);
+            continue;
+          }
+        }
+        if (candidates.length > 0) {
+          candidates[candidates.length - 1].text += '\n' + t;
+        }
+      }
+      var distinct = candCounts.size;
+      var repeated = false;
+      candCounts.forEach(function (c) { if (c >= 2) repeated = true; });
+      if (candidates.length >= 3 && (distinct >= 2 || repeated)) {
+        messages = candidates;
+        senderCounts = candCounts;
+      }
+    }
+
+    var senders = Array.from(senderCounts.entries())
+      .sort(function (a, b) { return b[1] - a[1]; })
+      .map(function (e) { return e[0]; });
+
+    return { messages: messages, senders: senders, senderCounts: senderCounts };
+  }
+
+  /**
+   * Detect WhatsApp media placeholders / attachments in a message body.
+   * Returns null for normal text, or { kind, icon, label, fileName, caption }.
+   * kind: image|video|audio|sticker|document|contact|media|deleted|location
+   */
+  function detectMediaPlaceholder(text) {
+    var raw = String(text == null ? '' : text);
+    var firstLine = raw.split('\n')[0].trim();
+    var rest = raw.split('\n').slice(1).join('\n').trim();
+
+    if (/^(This message was deleted|You deleted this message|تم حذف هذه الرسالة|حذفت هذه الرسالة|هذه الرسالة تم حذفها)\.?$/i.test(firstLine)) {
+      return { kind: 'deleted', icon: '🚫', label: 'تم حذف هذه الرسالة', caption: rest };
+    }
+    if (/^<attached:\s*(.+?)>$/i.test(firstLine)) {
+      var fn = firstLine.match(/^<attached:\s*(.+?)>$/i)[1].trim();
+      return mediaForFileName(fn, rest);
+    }
+    var attached = firstLine.match(/^(.+?\.(?:jpe?g|png|gif|webp|mp4|mov|3gp|opus|ogg|mp3|m4a|aac|pdf|docx?|xlsx?|pptx?|vcf|zip))\s*\(file attached\)$/i);
+    if (attached) return mediaForFileName(attached[1].trim(), rest);
+
+    if (/^(IMG|VID|PTT|AUD|STK|DOC)-[^\s]+\.(?:jpe?g|png|gif|webp|mp4|mov|opus|ogg|mp3|m4a|pdf|docx?)$/i.test(firstLine)) {
+      return mediaForFileName(firstLine, rest);
+    }
+    if (/^<(Media omitted|الوسائط غير مدرجة)>$/i.test(firstLine) || /^(Media omitted|الوسائط غير مدرجة)$/i.test(firstLine)) {
+      return { kind: 'media', icon: '📎', label: 'وسائط غير مدرجة', caption: rest };
+    }
+    if (/(image|photo) omitted/i.test(firstLine) || /صورة غير مدرجة/.test(firstLine)) {
+      return { kind: 'image', icon: '🖼️', label: 'صورة غير مدرجة', caption: rest };
+    }
+    if (/video omitted/i.test(firstLine) || /فيديو غير مدرج/.test(firstLine)) {
+      return { kind: 'video', icon: '🎥', label: 'فيديو غير مدرج', caption: rest };
+    }
+    if (/(audio|voice message) omitted/i.test(firstLine) || /(رسالة صوتية|صوت) غير مدرج/.test(firstLine)) {
+      return { kind: 'audio', icon: '🎤', label: 'رسالة صوتية غير مدرجة', caption: rest };
+    }
+    if (/sticker omitted/i.test(firstLine) || /ملصق غير مدرج/.test(firstLine)) {
+      return { kind: 'sticker', icon: '🏷️', label: 'ملصق غير مدرج', caption: rest };
+    }
+    if (/document omitted/i.test(firstLine) || /مستند غير مدرج/.test(firstLine)) {
+      return { kind: 'document', icon: '📄', label: 'مستند غير مدرج', caption: rest };
+    }
+    if (/^location:\s*https?:\/\//i.test(firstLine) || /^الموقع:\s*https?:\/\//.test(firstLine)) {
+      return { kind: 'location', icon: '📍', label: 'موقع مشارك', caption: raw.trim() };
+    }
+    return null;
+  }
+
+  function mediaForFileName(fileName, caption) {
+    var ext = (fileName.split('.').pop() || '').toLowerCase();
+    var kind = 'document', icon = '📄', label = fileName;
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp'].indexOf(ext) >= 0) {
+      kind = fileName.indexOf('STK-') === 0 ? 'sticker' : 'image';
+      icon = kind === 'sticker' ? '🏷️' : '🖼️';
+    } else if (['mp4', 'mov', '3gp'].indexOf(ext) >= 0) { kind = 'video'; icon = '🎥'; }
+    else if (['opus', 'ogg', 'mp3', 'm4a', 'aac'].indexOf(ext) >= 0) { kind = 'audio'; icon = '🎤'; }
+    else if (ext === 'vcf') { kind = 'contact'; icon = '👤'; }
+    else if (ext === 'pdf') { kind = 'document'; icon = '📕'; }
+    return { kind: kind, icon: icon, label: label, fileName: fileName, caption: caption || '' };
+  }
+
+  var EMOJI_GRAPHEME_RE = /(\p{Extended_Pictographic}|\p{Regional_Indicator}|[#*0-9]\uFE0F?\u20E3|\u00A9|\u00AE|\u203C|\u2049|\u2122|\u2139)/u;
+
+  function graphemes(str) {
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+      var seg = new Intl.Segmenter('und', { granularity: 'grapheme' });
+      return Array.from(seg.segment(str), function (s) { return s.segment; });
+    }
+    // Fallback: approximate with a unicode-aware split
+    return Array.from(str);
+  }
+
+  /** Returns 1-3 when the message is only that many emojis, else 0. */
+  function getEmojiOnlyCount(text) {
+    var t = String(text == null ? '' : text).trim();
+    if (!t) return 0;
+    var parts = graphemes(t).filter(function (g) { return g.trim() !== ''; });
+    if (parts.length === 0 || parts.length > 3) return 0;
+    for (var i = 0; i < parts.length; i++) {
+      if (!EMOJI_GRAPHEME_RE.test(parts[i])) return 0;
+    }
+    return parts.length;
+  }
+
+  /** "WhatsApp Chat with Ahmed.txt" -> "Ahmed" (the other party). */
+  function guessOtherFromFileName(fileName) {
+    var name = String(fileName == null ? '' : fileName).replace(/\.(txt|zip|docx|pdf)$/i, '');
+    var m = name.match(/WhatsApp Chat with (.+)$/i) || name.match(/محادثة واتساب مع (.+)$/) || name.match(/Chat with (.+)$/i);
+    return m ? m[1].trim() : '';
+  }
+
+  var api = {
+    parseWhatsAppText: parseWhatsAppText,
+    detectMediaPlaceholder: detectMediaPlaceholder,
+    getEmojiOnlyCount: getEmojiOnlyCount,
+    guessOtherFromFileName: guessOtherFromFileName,
+    normalizeDigits: normalizeDigits
+  };
+
+  root.WAParser = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+  <script src="js/app.js"></script>
+</body>
+</html>

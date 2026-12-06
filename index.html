@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>قارئ محادثات واتساب | WhatsApp Chat Reader</title>
+  <meta name="description" content="اقرأ محادثات واتساب المصدّرة (TXT / ZIP / Word / PDF) بشكل واتساب الحقيقي مع أوتو سكرول — كل شيء يعمل على جهازك بدون رفع ملفات." />
+  <meta name="theme-color" content="#0b141a" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="theme-wa-dark">
+
+  <div id="appShell">
+
+    <!-- ===== Header ===== -->
+    <header class="app-header">
+      <div class="header-main">
+        <button id="btnOpenImport" class="icon-btn hide-in-clean" title="استيراد محادثة" aria-label="استيراد محادثة">
+          <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+        </button>
+        <div id="headerAvatar" class="avatar">
+          <span id="headerAvatarText">م</span>
+          <img id="headerAvatarImg" class="hidden" alt="صورة البروفايل" />
+        </div>
+        <div class="header-texts">
+          <h1 id="headerName" class="header-name">محادثة واتساب</h1>
+          <p id="headerStatus" class="header-status">متصل الآن</p>
+        </div>
+      </div>
+
+      <div class="header-actions hide-in-clean">
+        <button id="btnToggleSearch" class="icon-btn" title="بحث في المحادثة" aria-label="بحث في المحادثة">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+        </button>
+        <button id="btnOpenSettings" class="icon-btn" title="الإعدادات والتخصيص" aria-label="الإعدادات والتخصيص">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+        </button>
+      </div>
+
+      <div class="clean-call-icons show-in-clean-only" aria-hidden="true">
+        <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+        <svg fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
+      </div>
+    </header>
+
+    <!-- ===== Search ===== -->
+    <div id="searchBar" class="search-bar hide-in-clean">
+      <input id="searchInput" type="text" placeholder="ابحث داخل المحادثة..." autocomplete="off" />
+      <span id="searchCount" class="search-count">0/0</span>
+      <button id="btnSearchPrev" class="search-nav-btn" title="السابق" aria-label="النتيجة السابقة">▲</button>
+      <button id="btnSearchNext" class="search-nav-btn" title="التالي" aria-label="النتيجة التالية">▼</button>
+      <button id="btnCloseSearch" class="search-nav-btn" title="إغلاق" aria-label="إغلاق البحث">✕</button>
+    </div>
+
+    <!-- ===== Chat ===== -->
+    <main id="chatContainer" class="chat-wallpaper no-scrollbar">
+      <div id="stickyDate" class="sticky-date"><span id="stickyDateText"></span></div>
+      <div id="messagesList">
+        <p class="empty-hint">لسه مفيش محادثة معروضة 💬<br />استورد ملف محادثة واتساب من الشاشة اللي هتظهر لك،<br />أو جرّب المحادثة الجاهزة.</p>
+      </div>
+    </main>
+
+    <button id="btnExitCleanPill" class="exit-clean-pill show-in-clean-only">إظهار التحكم</button>
+
+    <!-- ===== Clean-mode input mockup ===== -->
+    <div class="clean-input-mock show-in-clean-only" aria-hidden="true">
+      <div class="clean-input-field">
+        <span>😊</span>
+        <span class="spacer">مراسلة</span>
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" /></svg>
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+      </div>
+      <div class="clean-mic">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" /></svg>
+      </div>
+    </div>
+
+    <!-- ===== Auto-scroll dock ===== -->
+    <div id="controlDock" class="control-dock hide-in-clean">
+      <div class="progress-row">
+        <span id="progressText" class="progress-text">0%</span>
+        <input id="progressSlider" type="range" min="0" max="1000" value="0" style="flex:1" aria-label="موضع القراءة" />
+        <button id="btnJumpTop" class="jump-btn" title="بداية المحادثة" aria-label="بداية المحادثة">▲</button>
+        <button id="btnJumpBottom" class="jump-btn" title="نهاية المحادثة" aria-label="نهاية المحادثة">▼</button>
+      </div>
+
+      <div class="dock-row">
+        <button id="btnPlayPause" class="play-btn">
+          <span id="playIcon">▶</span>
+          <span id="playLabel">تشغيل</span>
+        </button>
+
+        <div class="speed-box">
+          <div class="speed-head"><span>السرعة</span><b id="speedValueLabel">60 px/s</b></div>
+          <input id="speedSlider" type="range" min="15" max="250" value="60" aria-label="سرعة السكرول" />
+          <div class="preset-row">
+            <button data-speed="25" class="preset-btn">بطيء</button>
+            <button data-speed="70" class="preset-btn">متوسط</button>
+            <button data-speed="150" class="preset-btn">سريع</button>
+          </div>
+        </div>
+
+        <button id="btnStepMode" class="mode-btn" title="وضع رسالة رسالة" aria-label="وضع رسالة رسالة">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h13" /></svg>
+          <span>رسالة رسالة</span>
+        </button>
+
+        <button id="btnCleanMode" class="mode-btn" title="وضع التصوير النظيف" aria-label="وضع التصوير النظيف">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+          <span>تصوير</span>
+        </button>
+      </div>
+
+      <div id="stepDelayRow" class="step-delay-row">
+        <span>الانتظار بين الرسائل</span>
+        <input id="stepDelaySlider" type="range" min="500" max="5000" step="250" value="1800" aria-label="الانتظار بين الرسائل" />
+        <b id="stepDelayLabel">1.8 ث</b>
+      </div>
+    </div>
+
+    <!-- ===== Import modal ===== -->
+    <div id="importModal" class="modal-backdrop open" role="dialog" aria-modal="true" aria-label="استيراد محادثة">
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <h2>قارئ محادثات واتساب 💬</h2>
+            <p>يعمل 100% على جهازك — ملفاتك مش بتترفع لأي سيرفر 🔒</p>
+          </div>
+          <button id="btnCloseImport" class="modal-close" aria-label="إغلاق">✕</button>
+        </div>
+
+        <div class="modal-body no-scrollbar">
+          <label for="fileInput" id="dropZone" class="dropzone">
+            <div class="dropzone-icon">📂</div>
+            <p class="dropzone-title">اسحب الملف هنا أو اضغط للاختيار</p>
+            <p class="dropzone-sub">ملف تصدير واتساب زي ما هو — ولو صدّرت «مع الوسائط» ارفع ملف الـ ZIP نفسه وهنعرض الصور والفيديوهات والصوتيات جوّه المحادثة</p>
+            <div class="badges">
+              <span class="badge badge-txt">TXT</span>
+              <span class="badge badge-zip">ZIP (مع الوسائط)</span>
+              <span class="badge badge-docx">Word (.docx)</span>
+              <span class="badge badge-pdf">PDF</span>
+            </div>
+            <input id="fileInput" type="file" accept=".txt,.zip,.docx,.pdf,text/plain,application/zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden" />
+          </label>
+
+          <div id="fileProgressWrap" class="file-progress">
+            <div class="file-progress-head">
+              <span id="fileProgressLabel">جاري قراءة الملف...</span>
+              <span id="fileProgressPct" class="pct">0%</span>
+            </div>
+            <div class="progress-track"><div id="fileProgressBar" class="progress-fill"></div></div>
+          </div>
+
+          <div class="demo-row">
+            <button id="btnLoadDemo" class="primary-btn">✨ محادثة فردية</button>
+            <button id="btnLoadDemoGroup" class="primary-btn">👥 محادثة مجموعة</button>
+          </div>
+
+          <button id="btnInstall" class="secondary-btn install-btn">📲 تثبيت التطبيق على الموبايل</button>
+
+          <div class="divider"><span>أو الصق نص المحادثة مباشرة</span></div>
+
+          <div>
+            <textarea id="pasteInput" class="paste-area" rows="4" placeholder="الصق سطور ملف الواتساب هنا..."></textarea>
+            <button id="btnParsePasted" class="secondary-btn" style="width:100%; margin-top:8px;">قراءة النص الملصوق</button>
+          </div>
+
+          <div class="howto">
+            <b>إزاي أصدّر محادثة من واتساب؟</b><br />
+            افتح المحادثة ← ⋮ أو اسم المحادثة ← <b>تصدير المحادثة</b> ← اختر «بدون وسائط» (ملف TXT) أو «مع الوسائط» (ملف ZIP) ← ارفع الملف هنا.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Settings ===== -->
+    <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="الإعدادات">
+      <div class="modal-card sheet-card">
+        <div class="modal-head">
+          <h2>إعدادات المحادثة والتخصيص ⚙️</h2>
+          <button id="btnCloseSettings" class="modal-close visible" aria-label="إغلاق الإعدادات">✕</button>
+        </div>
+
+        <div class="modal-body no-scrollbar">
+          <section class="settings-section">
+            <div class="section-head">
+              <h3>تحديد الطرفين</h3>
+              <button id="btnSwapSenders" class="swap-btn">تبديل الطرفين ⇄</button>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="selectMe">أنا (فقاعات خضراء)</label>
+                <select id="selectMe"></select>
+              </div>
+              <div class="field">
+                <label for="selectOther">الطرف الآخر / الهيدر</label>
+                <select id="selectOther"></select>
+              </div>
+            </div>
+            <div class="toggle-row">
+              <div>
+                <p class="t-title">عكس اتجاه الفقاعات</p>
+                <p class="t-sub">الافتراضي زي واتساب العربي: رسائلك شمال. فعّلها لو عايز رسائلك يمين</p>
+              </div>
+              <input id="toggleFlipSides" type="checkbox" />
+            </div>
+            <div class="field">
+              <label for="selectShowNames">إظهار أسماء المرسلين فوق الفقاعات</label>
+              <select id="selectShowNames">
+                <option value="auto">تلقائي (في المجموعات بس)</option>
+                <option value="on">دايماً</option>
+                <option value="off">أبداً</option>
+              </select>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3>تخصيص الهيدر والبروفايل</h3>
+            <div class="grid-2">
+              <div class="field">
+                <label for="inputDisplayName">الاسم الظاهر</label>
+                <input id="inputDisplayName" type="text" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="inputStatusText">الحالة</label>
+                <input id="inputStatusText" type="text" value="متصل الآن" autocomplete="off" />
+              </div>
+            </div>
+            <div class="avatar-row">
+              <label for="avatarFileInput" class="avatar-upload">🖼️ رفع صورة بروفايل
+                <input id="avatarFileInput" type="file" accept="image/*" class="hidden" />
+              </label>
+              <button id="btnClearAvatar" class="danger-btn">حذف الصورة</button>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3>إحصائيات المحادثة 📊</h3>
+            <div id="statsBox" class="stats-box"><span class="stats-empty">استورد محادثة الأول عشان تظهر الإحصائيات.</span></div>
+          </section>
+
+          <section class="settings-section">
+            <h3>محرك عرض الإيموجي 😍</h3>
+            <div class="grid-2">
+              <button data-emoji-mode="native" class="choice-btn emoji-mode-btn active">إيموجي الجهاز</button>
+              <button data-emoji-mode="twemoji" class="choice-btn emoji-mode-btn">Twemoji SVG</button>
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <div class="toggle-row">
+              <div>
+                <p class="t-title">استئناف تلقائي بعد اللمس</p>
+                <p class="t-sub">الأوتو سكرول يكمّل لوحده أول ما تشيل إيدك من الشاشة</p>
+              </div>
+              <input id="toggleAutoResume" type="checkbox" checked />
+            </div>
+            <div class="range-row">
+              <div class="range-head"><span style="font-weight:700">حجم خط الرسائل</span><b id="fontSizeLabel">15px</b></div>
+              <input id="fontSizeSlider" type="range" min="12" max="22" value="15" style="width:100%" aria-label="حجم خط الرسائل" />
+            </div>
+          </section>
+
+          <section class="settings-section">
+            <h3>المظهر</h3>
+            <div class="grid-3">
+              <button data-theme="theme-wa-dark" class="choice-btn theme-btn theme-dark-btn active">واتساب داكن</button>
+              <button data-theme="theme-wa-light" class="choice-btn theme-btn theme-light-btn">واتساب فاتح</button>
+              <button data-theme="theme-purple-dark" class="choice-btn theme-btn theme-purple-btn">بنفسجي داكن</button>
+            </div>
+          </section>
+
+          <button id="btnInstallSettings" class="accent-link-btn install-btn">📲 تثبيت التطبيق على الموبايل</button>
+          <button id="btnImportNewFromSettings" class="accent-link-btn">📂 استيراد ملف محادثة جديد</button>
+          <button id="btnClearSaved" class="danger-btn" style="width:100%">🗑️ مسح المحادثة المحفوظة على الجهاز</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status"></div>
+  </div>
+
+  <script src="js/parser.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
