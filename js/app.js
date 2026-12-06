@@ -1083,8 +1083,19 @@ async function promptInstall() {
 el.btnInstall.addEventListener('click', promptInstall);
 el.btnInstallSettings.addEventListener('click', promptInstall);
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(err => console.warn('SW registration failed:', err));
+  window.addEventListener('load', async () => {
+    try {
+      const hadController = !!navigator.serviceWorker.controller;
+      const reg = await navigator.serviceWorker.register('sw.js');
+      reg.update();
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        // A newer app version took over: reload once so fresh CSS/JS apply immediately
+        if (hadController && !sessionStorage.getItem('wa-sw-reloaded')) {
+          sessionStorage.setItem('wa-sw-reloaded', '1');
+          location.reload();
+        }
+      });
+    } catch (err) { console.warn('SW registration failed:', err); }
   });
 }
 
