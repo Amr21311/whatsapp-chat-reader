@@ -1,7 +1,7 @@
 /* WhatsApp Chat Reader — service worker
    Shell is precached; CDN libraries/fonts are runtime-cached so DOCX/PDF/ZIP
    reading keeps working offline after the first online use. */
-const CACHE = 'wa-reader-v3';
+const CACHE = 'wa-reader-v4';
 const SHELL = [
   '.',
   'index.html',
@@ -18,7 +18,7 @@ const SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(CACHE).then((cache) => cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())
   );
 });
 
@@ -34,19 +34,16 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET') return;
 
-  // App shell: cache-first, refresh in background
+  // App shell: network-first so updates land immediately; cache is the offline fallback
   if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(event.request).then((cached) => {
-        const network = fetch(event.request).then((res) => {
-          if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(event.request, copy));
-          }
-          return res;
-        }).catch(() => cached);
-        return cached || network;
-      })
+      fetch(event.request).then((res) => {
+        if (res && res.status === 200) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(event.request, copy));
+        }
+        return res;
+      }).catch(() => caches.match(event.request))
     );
     return;
   }

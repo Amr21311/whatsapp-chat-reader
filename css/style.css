@@ -441,3 +441,9 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
   .preset-row { display: none; }
   .modal-card { max-height: 96dvh; }
 }
+
+@media (orientation: landscape) and (max-height: 620px) {
+  .modal-head { padding: 10px 18px; }
+  .dropzone-icon { width: 36px; height: 36px; font-size: 1.1rem; margin-bottom: 4px; }
+  .howto { display: none; }
+}
