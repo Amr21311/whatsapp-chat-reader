@@ -378,3 +378,66 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 .hidden { display: none !important; }
+
+/* ---------- Landscape phones: side control dock, full-height chat ---------- */
+@media (orientation: landscape) and (max-height: 620px) {
+  #appShell {
+    max-width: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 252px;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "header dock"
+      "search dock"
+      "chat dock"
+      "cleaninput dock";
+  }
+  body.clean-mode #appShell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "header" "search" "chat" "cleaninput";
+  }
+  .app-header { grid-area: header; padding-top: calc(5px + env(safe-area-inset-top)); padding-bottom: 5px; }
+  .avatar { width: 34px; height: 34px; font-size: .9rem; }
+  .header-name { font-size: .9rem; }
+  .icon-btn { width: 34px; height: 34px; }
+  #searchBar { grid-area: search; padding: 5px 10px; }
+  #chatContainer { grid-area: chat; min-height: 0; padding: 8px 14px; }
+  .clean-input-mock { grid-area: cleaninput; padding-top: 5px; padding-bottom: calc(5px + env(safe-area-inset-bottom)); }
+  .msg-bubble { max-width: 68%; }
+
+  #controlDock {
+    grid-area: dock;
+    border-top: 0;
+    border-inline-start: 1px solid var(--border-subtle);
+    box-shadow: -4px 0 16px rgba(0,0,0,.18);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px;
+    padding-inline-end: calc(12px + env(safe-area-inset-right));
+  }
+  .progress-row { margin-bottom: 0; }
+  .dock-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .play-btn { grid-column: 1 / -1; width: 100%; min-width: 0; height: 42px; }
+  .speed-box { grid-column: 1 / -1; }
+  .mode-btn { height: 44px; }
+  .step-delay-row { margin-top: 0; }
+
+  .modal-card { max-width: min(560px, 94vw); max-height: 96dvh; }
+  .modal-body { padding: 14px 18px; gap: 12px; }
+  .dropzone { padding: 14px; }
+  .exit-clean-pill { bottom: calc(64px + env(safe-area-inset-bottom)); }
+}
+
+/* ---------- Short portrait (split-screen): compact chrome ---------- */
+@media (orientation: portrait) and (max-height: 620px) {
+  .app-header { padding-top: calc(5px + env(safe-area-inset-top)); padding-bottom: 5px; }
+  .avatar { width: 34px; height: 34px; }
+  .control-dock { padding-top: 7px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .progress-row { margin-bottom: 5px; }
+  .play-btn, .mode-btn { height: 40px; }
+  .preset-row { display: none; }
+  .modal-card { max-height: 96dvh; }
+}
