@@ -834,8 +834,17 @@ function renderMessages(query) {
 /* ================= Sticky date ================= */
 function updateStickyDate() {
   if (!state.items || state.items.length === 0) { el.stickyDate.classList.remove('visible'); return; }
-  const idx = findItemAt(el.chatContainer.scrollTop - listTop() + 60);
+  const scrollY = el.chatContainer.scrollTop - listTop();
+  const idx = findItemAt(scrollY + 60);
   const date = state.items[idx] && state.items[idx].date;
+  // Hide the sticky pill while the in-flow date pill of the same date is on screen
+  let dateIdx = idx;
+  while (dateIdx > 0 && state.items[dateIdx].kind !== 'date') dateIdx--;
+  if (state.items[dateIdx] && state.items[dateIdx].kind === 'date' &&
+      state.prefix[dateIdx] >= scrollY - 6 && state.prefix[dateIdx] <= scrollY + 46) {
+    el.stickyDate.classList.remove('visible');
+    return;
+  }
   if (date) {
     el.stickyDateText.textContent = date;
     el.stickyDate.classList.add('visible');
@@ -1160,6 +1169,7 @@ el.btnJumpTop.addEventListener('click', () => {
 el.btnJumpBottom.addEventListener('click', () => {
   const far = (el.chatContainer.scrollHeight - el.chatContainer.scrollTop) > 4000;
   el.chatContainer.scrollTo({ top: el.chatContainer.scrollHeight, behavior: far ? 'auto' : 'smooth' });
+  setTimeout(() => { el.chatContainer.scrollTop = el.chatContainer.scrollHeight; renderWindow(); updateProgressUI(); }, far ? 60 : 420);
 });
 el.btnStepMode.addEventListener('click', () => setScrollMode(state.scrollMode === 'step' ? 'smooth' : 'step'));
 el.stepDelaySlider.addEventListener('input', (e) => {

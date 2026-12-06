@@ -1,7 +1,7 @@
 /* WhatsApp Chat Reader — service worker
    Shell is precached; CDN libraries/fonts are runtime-cached so DOCX/PDF/ZIP
    reading keeps working offline after the first online use. */
-const CACHE = 'wa-reader-v5';
+const CACHE = 'wa-reader-v6';
 const SHELL = [
   '.',
   'index.html',
