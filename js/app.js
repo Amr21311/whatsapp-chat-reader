@@ -51,6 +51,16 @@ const state = {
 
   renderToken: 0,
   rowOffsets: [],
+  items: [],
+  heights: [],
+  prefix: new Float64Array(1),
+  itemIndexByMsg: [],
+  searchText: [],
+  emojiItems: [],
+  hitSet: new Set(),
+  queryLower: '',
+  pool: new Map(),
+  lastContainerWidth: 0,
   stickyFadeTimer: null,
   deferredInstallPrompt: null
 };
@@ -395,15 +405,15 @@ function loadChatData(rawText, opts = {}) {
   el.searchInput.value = '';
   el.searchCount.textContent = '0/0';
 
-  renderMessages('').then(() => {
-    el.chatContainer.scrollTop = 0;
-    updateProgressUI();
-    if (opts.restored) showToast('استعدنا آخر محادثة كنت بتقراها 📖');
-    else showToast('تم تحميل ' + realMsgs.length.toLocaleString('ar-EG') + ' رسالة ✅' + (state.isGroup ? ' — دي محادثة مجموعة 👥' : ''));
-    if (!hintedOther && parsed.senders.length === 2 && !opts.restored) {
-      setTimeout(() => showToast('لو اتجاه الرسائل معكوس، بدّل الطرفين من الإعدادات ⇄', 3600), 2600);
-    }
-  });
+  renderMessages('');
+  el.chatContainer.scrollTop = 0;
+  renderWindow();
+  updateProgressUI();
+  if (opts.restored) showToast('استعدنا آخر محادثة كنت بتقراها 📖');
+  else showToast('تم تحميل ' + realMsgs.length.toLocaleString('ar-EG') + ' رسالة ✅' + (state.isGroup ? ' — دي محادثة مجموعة 👥' : ''));
+  if (!hintedOther && parsed.senders.length === 2 && !opts.restored) {
+    setTimeout(() => showToast('لو اتجاه الرسائل معكوس، بدّل الطرفين من الإعدادات ⇄', 3600), 2600);
+  }
   return true;
 }
 
@@ -483,7 +493,7 @@ function updateStatsUI() {
 /* ================= Rendering ================= */
 const URL_RE = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/g;
 
-function buildBodyHtml(text, queryLower) {
+function buildBodyHtml(text, queryLower, activeHit) {
   // Segment-based: escape each segment, wrap URLs, wrap search hits.
   const segments = String(text).split(URL_RE);
   let html = '';
@@ -507,7 +517,7 @@ function buildBodyHtml(text, queryLower) {
         while (true) {
           const i = lower.indexOf(queryLower, pos);
           if (i < 0) { out += escapeHtml(seg.slice(pos)); break; }
-          out += escapeHtml(seg.slice(pos, i)) + '<mark class="search-hit">' + escapeHtml(seg.slice(i, i + queryLower.length)) + '</mark>';
+          out += escapeHtml(seg.slice(pos, i)) + '<mark class="search-hit' + (activeHit ? ' active-hit' : '') + '">' + escapeHtml(seg.slice(i, i + queryLower.length)) + '</mark>';
           pos = i + queryLower.length;
         }
         safe = out;
@@ -524,30 +534,13 @@ function shouldShowNames() {
   return state.senders.length > 2;
 }
 
-function buildMessageRow(m, ctx) {
-  const isMe = m.sender === state.meSender && state.meSender !== '';
-  const isFirstInGroup = m.sender !== ctx.lastSender;
-  ctx.lastSender = m.sender;
-
-  const row = document.createElement('div');
-  row.className = 'msg-row ' + (isMe ? 'me' : 'other') + (isFirstInGroup ? ' first' : '');
-  row.dataset.date = m.date || '';
-  row.dataset.sender = m.sender;
-
-  const bubble = document.createElement('div');
-  bubble.className = 'msg-bubble ' + (isMe ? 'msg-out' : 'msg-in') + (isFirstInGroup ? ' has-tail' : '');
-
-  if (!isMe && isFirstInGroup && shouldShowNames() && m.sender) {
-    const nameDiv = document.createElement('div');
-    nameDiv.className = 'sender-name';
-    nameDiv.style.color = senderColor(m.sender);
-    nameDiv.textContent = m.sender;
-    bubble.appendChild(nameDiv);
-  }
-
+function buildMsgBody(m, highlight) {
+  // highlight: null | { queryLower, active }
   const bodyDiv = document.createElement('div');
   bodyDiv.className = 'msg-body';
   const media = WAParser.detectMediaPlaceholder(m.text);
+  const q = highlight ? highlight.queryLower : '';
+  const active = !!(highlight && highlight.active);
 
   if (media && media.kind === 'deleted') {
     bodyDiv.innerHTML = '<span class="deleted-text">🚫 تم حذف هذه الرسالة</span>';
@@ -567,113 +560,282 @@ function buildMessageRow(m, ctx) {
     if (media.caption) {
       const cap = document.createElement('div');
       cap.className = 'media-caption';
-      const built = buildBodyHtml(media.caption, ctx.queryLower);
-      cap.innerHTML = built.html;
-      if (built.hit) ctx.hits.push(row);
+      cap.innerHTML = buildBodyHtml(media.caption, q, active).html;
       bodyDiv.appendChild(cap);
     }
   } else {
     const emojiCount = WAParser.getEmojiOnlyCount(m.text);
-    if (emojiCount > 0 && !ctx.queryLower) {
+    if (emojiCount > 0 && !q) {
       bodyDiv.classList.add('emoji-only-' + emojiCount);
       bodyDiv.textContent = m.text.trim();
     } else {
-      const built = buildBodyHtml(m.text.trim(), ctx.queryLower);
-      bodyDiv.innerHTML = built.html;
-      if (built.hit) ctx.hits.push(row);
+      bodyDiv.innerHTML = buildBodyHtml(m.text.trim(), q, active).html;
     }
   }
+  return bodyDiv;
+}
+
+function searchableText(m) {
+  const media = WAParser.detectMediaPlaceholder(m.text);
+  if (!media) return m.text.toLowerCase();
+  if (media.kind === 'deleted') return '';
+  return (media.caption || '').toLowerCase();
+}
+
+function buildMessageRow(item) {
+  const m = item.msg;
+  const isMe = m.sender === state.meSender && state.meSender !== '';
+  const row = document.createElement('div');
+  row.className = 'msg-row ' + (isMe ? 'me' : 'other') + (item.first ? ' first' : '');
+  row.dataset.date = m.date || '';
+  row.dataset.sender = m.sender;
+
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble ' + (isMe ? 'msg-out' : 'msg-in') + (item.first ? ' has-tail' : '');
+
+  if (!isMe && item.first && shouldShowNames() && m.sender) {
+    const nameDiv = document.createElement('div');
+    nameDiv.className = 'sender-name';
+    nameDiv.style.color = senderColor(m.sender);
+    nameDiv.textContent = m.sender;
+    bubble.appendChild(nameDiv);
+  }
+  bubble.appendChild(buildMsgBody(m, highlightFor(item)));
 
   const metaDiv = document.createElement('div');
   metaDiv.className = 'msg-meta';
   metaDiv.innerHTML = '<span class="msg-time">' + escapeHtml(m.time) + '</span>' +
     (isMe ? '<svg class="msg-ticks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L7 17l-5-5"/><path d="M22 10l-7.5 7.5L13 16"/></svg>' : '');
-
-  bubble.appendChild(bodyDiv);
   bubble.appendChild(metaDiv);
   row.appendChild(bubble);
   return row;
 }
 
-async function renderMessages(query) {
-  const token = ++state.renderToken;
-  const queryLower = (query || '').trim().toLowerCase();
-  state.searchMatches = [];
-  state.currentMatchIdx = -1;
-  el.messagesList.innerHTML = '';
+/* ================= Virtual list =================
+   Only the visible window of rows exists in the DOM, so chats with tens of
+   thousands of messages open instantly and search never re-renders the chat. */
+const V_OVERSCAN = 700;
 
-  if (state.messages.length === 0) {
+function buildItems() {
+  state.items = [];
+  state.itemIndexByMsg = new Array(state.messages.length).fill(-1);
+  state.searchText = new Array(state.messages.length).fill('');
+  state.emojiItems = [];
+  let lastDate = null, lastSender = '';
+  state.messages.forEach((m, mi) => {
+    if (m.date && m.date !== lastDate) {
+      lastDate = m.date; lastSender = '';
+      state.items.push({ kind: 'date', date: m.date });
+    }
+    if (m.type === 'system') {
+      lastSender = '';
+      state.items.push({ kind: 'system', msg: m, date: m.date || lastDate || '' });
+      return;
+    }
+    const item = { kind: 'msg', msg: m, msgIndex: mi, first: m.sender !== lastSender, date: m.date || lastDate || '' };
+    lastSender = m.sender;
+    state.itemIndexByMsg[mi] = state.items.length;
+    state.searchText[mi] = searchableText(m);
+    if (!WAParser.detectMediaPlaceholder(m.text) && WAParser.getEmojiOnlyCount(m.text) > 0) state.emojiItems.push(state.items.length);
+    state.items.push(item);
+  });
+}
+
+function currentFontPx() {
+  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--msg-font-size'));
+  return v > 0 ? v : 15;
+}
+
+function estimateHeight(item) {
+  if (item.kind === 'date') return 40;
+  const fontPx = currentFontPx();
+  const lineH = fontPx * 1.55;
+  const contW = el.chatContainer.clientWidth || 390;
+  const bubbleW = Math.min(contW * 0.84, contW - 24) - 20;
+  const cpl = Math.max(10, Math.floor(bubbleW / (fontPx * 0.5)));
+  const textLines = (txt) => String(txt || '').split('\n').reduce((sum, seg) => sum + Math.max(1, Math.ceil(seg.length / cpl)), 0);
+  if (item.kind === 'system') return 14 + textLines(item.msg.text) * (fontPx * 1.2);
+  const m = item.msg;
+  let h = 11 + 18 + 2; // bubble padding + meta + gap
+  if (item.first) h += 8;
+  if (m.sender !== state.meSender && item.first && shouldShowNames() && m.sender) h += 20;
+  const media = WAParser.detectMediaPlaceholder(m.text);
+  if (media) {
+    if (media.kind === 'deleted') h += lineH;
+    else if (media.kind === 'image') h += 230;
+    else if (media.kind === 'sticker') h += 170;
+    else if (media.kind === 'video') h += 210;
+    else if (media.kind === 'audio') h += 56;
+    else h += lineH + 4;
+    if (media.caption) h += textLines(media.caption) * lineH;
+    return h;
+  }
+  const emojiCount = WAParser.getEmojiOnlyCount(m.text);
+  if (emojiCount > 0 && !state.queryLower) return h + [0, 58, 50, 44][emojiCount];
+  return h + textLines(m.text.trim()) * lineH;
+}
+
+function resetHeights() {
+  state.heights = state.items.map(estimateHeight);
+  state.prefix = new Float64Array(state.items.length + 1);
+  rebuildPrefix(0);
+}
+function rebuildPrefix(from) {
+  const p = state.prefix;
+  for (let i = Math.max(0, from); i < state.items.length; i++) p[i + 1] = p[i] + state.heights[i];
+  el.messagesList.style.height = state.items.length ? (p[state.items.length] + 16) + 'px' : '';
+}
+function listTop() { return el.messagesList.offsetTop; }
+function findItemAt(y) {
+  // first item whose bottom edge is below y
+  const p = state.prefix;
+  let lo = 0, hi = state.items.length - 1, ans = state.items.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (p[mid + 1] > y) { ans = mid; hi = mid - 1; } else lo = mid + 1;
+  }
+  return Math.max(0, ans);
+}
+
+function highlightFor(item) {
+  if (!state.queryLower || item.kind !== 'msg') return null;
+  const isHit = state.hitSet && state.hitSet.has(item.msgIndex);
+  if (!isHit) return null;
+  const active = state.currentMatchIdx >= 0 && state.searchMatches[state.currentMatchIdx] &&
+    state.searchMatches[state.currentMatchIdx].msgIndex === item.msgIndex;
+  return { queryLower: state.queryLower, active };
+}
+
+function buildItemElement(item, idx) {
+  const wrap = document.createElement('div');
+  wrap.className = 'vrow';
+  wrap.dataset.idx = idx;
+  if (item.kind === 'date') {
+    wrap.classList.add('vrow-date');
+    wrap.innerHTML = '<div class="date-pill-wrap"><span class="date-pill">' + escapeHtml(item.date) + '</span></div>';
+  } else if (item.kind === 'system') {
+    wrap.classList.add('vrow-system');
+    wrap.innerHTML = '<div class="system-wrap"><span class="system-pill">' + escapeHtml(item.msg.text) + '</span></div>';
+  } else {
+    if (item.first) wrap.classList.add('vrow-first');
+    const row = buildMessageRow(item);
+    wrap.appendChild(row);
+    wrap.querySelectorAll('img,video').forEach(mediaEl => {
+      mediaEl.addEventListener('load', scheduleMeasure, { once: true });
+      mediaEl.addEventListener('loadedmetadata', scheduleMeasure, { once: true });
+    });
+  }
+  if (state.emojiMode === 'twemoji' && window.twemoji) {
+    try { window.twemoji.parse(wrap, { folder: 'svg', ext: '.svg' }); } catch (e) { /* native fallback */ }
+  }
+  return wrap;
+}
+
+function refreshRowBody(idx) {
+  const wrap = state.pool.get(idx);
+  if (!wrap) return;
+  const item = state.items[idx];
+  if (!item || item.kind !== 'msg') return;
+  const bubble = wrap.querySelector('.msg-bubble');
+  const oldBody = bubble && bubble.querySelector('.msg-body');
+  if (!oldBody) return;
+  const newBody = buildMsgBody(item.msg, highlightFor(item));
+  bubble.replaceChild(newBody, oldBody);
+  if (state.emojiMode === 'twemoji' && window.twemoji) {
+    try { window.twemoji.parse(newBody, { folder: 'svg', ext: '.svg' }); } catch (e) { /* ignore */ }
+  }
+}
+
+function renderWindow() {
+  if (!state.items || state.items.length === 0) return;
+  const lt = listTop();
+  const y0 = el.chatContainer.scrollTop - lt - V_OVERSCAN;
+  const y1 = el.chatContainer.scrollTop - lt + el.chatContainer.clientHeight + V_OVERSCAN;
+  const start = findItemAt(y0);
+  let end = start;
+  while (end < state.items.length - 1 && state.prefix[end] < y1) end++;
+  // remove out-of-window rows
+  for (const [idx, node] of state.pool) {
+    if (idx < start || idx > end) { node.remove(); state.pool.delete(idx); }
+  }
+  for (let i = start; i <= end; i++) {
+    let node = state.pool.get(i);
+    if (!node) {
+      node = buildItemElement(state.items[i], i);
+      state.pool.set(i, node);
+      el.messagesList.appendChild(node);
+    }
+    node.style.transform = 'translateY(' + state.prefix[i] + 'px)';
+  }
+  scheduleMeasure();
+}
+
+let measureRaf = null;
+function scheduleMeasure() {
+  if (measureRaf) return;
+  measureRaf = requestAnimationFrame(() => {
+    measureRaf = null;
+    measureVisible();
+  });
+}
+function measureVisible() {
+  if (!state.items || state.items.length === 0) return;
+  const lt = listTop();
+  const anchorIdx = findItemAt(el.chatContainer.scrollTop - lt + 4);
+  const anchorOldTop = state.prefix[anchorIdx];
+  let minChanged = -1;
+  for (const [idx, node] of state.pool) {
+    const h = node.offsetHeight;
+    if (h > 0 && Math.abs(h - state.heights[idx]) > 0.5) {
+      state.heights[idx] = h;
+      if (minChanged < 0 || idx < minChanged) minChanged = idx;
+    }
+  }
+  if (minChanged < 0) return;
+  rebuildPrefix(minChanged);
+  const delta = state.prefix[anchorIdx] - anchorOldTop;
+  if (delta !== 0) el.chatContainer.scrollTop += delta;
+  for (const [idx, node] of state.pool) node.style.transform = 'translateY(' + state.prefix[idx] + 'px)';
+  renderWindow();
+}
+
+function firstVisibleItemIndex() {
+  if (!state.items || state.items.length === 0) return 0;
+  return findItemAt(el.chatContainer.scrollTop - listTop() + 4);
+}
+
+function renderMessages(query) {
+  const anchorIdx = (state.items && state.items.length) ? firstVisibleItemIndex() : 0;
+  const hadItems = !!(state.items && state.items.length);
+  buildItems();
+  state.pool.forEach(node => node.remove());
+  state.pool.clear();
+  el.messagesList.innerHTML = '';
+  if (state.items.length === 0) {
+    el.messagesList.style.height = '';
     el.messagesList.innerHTML = '<p class="empty-hint">لسه مفيش محادثة معروضة 💬</p>';
+    state.searchMatches = []; state.hitSet = new Set(); state.currentMatchIdx = -1;
     return;
   }
-
-  const ctx = { lastSender: '', lastDate: null, queryLower, hits: state.searchMatches };
-  const CHUNK = 350;
-  const total = state.messages.length;
-  const showProgress = total > 3000;
-
-  for (let start = 0; start < total; start += CHUNK) {
-    if (token !== state.renderToken) return; // superseded render
-    const fragment = document.createDocumentFragment();
-    const end = Math.min(total, start + CHUNK);
-    for (let i = start; i < end; i++) {
-      const m = state.messages[i];
-      if (m.date && m.date !== ctx.lastDate) {
-        ctx.lastDate = m.date;
-        ctx.lastSender = '';
-        const dw = document.createElement('div');
-        dw.className = 'date-pill-wrap';
-        dw.innerHTML = '<span class="date-pill">' + escapeHtml(m.date) + '</span>';
-        fragment.appendChild(dw);
-      }
-      if (m.type === 'system') {
-        ctx.lastSender = '';
-        const sw = document.createElement('div');
-        sw.className = 'system-wrap';
-        sw.innerHTML = '<span class="system-pill">' + escapeHtml(m.text) + '</span>';
-        fragment.appendChild(sw);
-        continue;
-      }
-      fragment.appendChild(buildMessageRow(m, ctx));
-    }
-    el.messagesList.appendChild(fragment);
-    if (showProgress && end < total) showToast('جاري عرض الرسائل... ' + Math.round((end / total) * 100) + '%', 900);
-    if (end < total) await new Promise(r => requestAnimationFrame(r));
+  resetHeights();
+  if (hadItems && anchorIdx > 0) {
+    el.chatContainer.scrollTop = listTop() + state.prefix[Math.min(anchorIdx, state.items.length - 1)];
   }
-  if (token !== state.renderToken) return;
-
-  if (state.emojiMode === 'twemoji') {
-    try {
-      await loadScriptOnce('https://cdn.jsdelivr.net/npm/twemoji@14.0.2/dist/twemoji.min.js');
-      if (window.twemoji) window.twemoji.parse(el.messagesList, { folder: 'svg', ext: '.svg' });
-    } catch (e) { console.warn('Twemoji fallback to native:', e); }
-  }
-
-  rebuildRowOffsets();
+  renderWindow();
+  runSearch(query || '');
   updateStickyDate();
-
-  if (queryLower) {
-    if (state.searchMatches.length > 0) jumpToSearchMatch(0);
-    else el.searchCount.textContent = '0/0';
+  if (state.emojiMode === 'twemoji' && !window.twemoji) {
+    loadScriptOnce('https://cdn.jsdelivr.net/npm/twemoji@14.0.2/dist/twemoji.min.js')
+      .then(() => { state.pool.forEach((node, idx) => { try { window.twemoji.parse(node, { folder: 'svg', ext: '.svg' }); } catch (e) {} }); scheduleMeasure(); })
+      .catch(() => {});
   }
 }
 
 /* ================= Sticky date ================= */
-function rebuildRowOffsets() {
-  state.rowOffsets = [];
-  el.messagesList.querySelectorAll('.msg-row').forEach(row => {
-    state.rowOffsets.push({ top: row.offsetTop, date: row.dataset.date || '' });
-  });
-}
 function updateStickyDate() {
-  if (state.rowOffsets.length === 0) { el.stickyDate.classList.remove('visible'); return; }
-  const y = el.chatContainer.scrollTop + 60;
-  let lo = 0, hi = state.rowOffsets.length - 1, ans = 0;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (state.rowOffsets[mid].top <= y) { ans = mid; lo = mid + 1; } else hi = mid - 1;
-  }
-  const date = state.rowOffsets[ans].date;
+  if (!state.items || state.items.length === 0) { el.stickyDate.classList.remove('visible'); return; }
+  const idx = findItemAt(el.chatContainer.scrollTop - listTop() + 60);
+  const date = state.items[idx] && state.items[idx].date;
   if (date) {
     el.stickyDateText.textContent = date;
     el.stickyDate.classList.add('visible');
@@ -684,15 +846,61 @@ function updateStickyDate() {
   }
 }
 
-/* ================= Search ================= */
+/* ================= Search (indexed, no re-render) ================= */
+function runSearch(query) {
+  const q = (query || '').trim().toLowerCase();
+  const prevHadQuery = !!state.queryLower;
+  state.queryLower = q;
+  state.searchMatches = [];
+  state.hitSet = new Set();
+  state.currentMatchIdx = -1;
+  if (q && state.items && state.items.length) {
+    for (let mi = 0; mi < state.searchText.length; mi++) {
+      const text = state.searchText[mi];
+      if (text && text.includes(q)) {
+        state.searchMatches.push({ msgIndex: mi, itemIndex: state.itemIndexByMsg[mi] });
+        state.hitSet.add(mi);
+      }
+    }
+  }
+  // Emoji-only rows change height when a query appears/disappears
+  if (prevHadQuery !== !!q && state.emojiItems && state.emojiItems.length) {
+    let minChanged = -1;
+    state.emojiItems.forEach(idx => {
+      state.heights[idx] = estimateHeight(state.items[idx]);
+      if (minChanged < 0 || idx < minChanged) minChanged = idx;
+    });
+    if (minChanged >= 0) { rebuildPrefix(minChanged); renderWindow(); }
+  }
+  // Refresh only the rows currently on screen
+  state.pool.forEach((node, idx) => refreshRowBody(idx));
+  if (q && state.searchMatches.length > 0) jumpToSearchMatch(0);
+  else el.searchCount.textContent = '0/0';
+}
+
 function jumpToSearchMatch(idx) {
   if (state.searchMatches.length === 0) return;
+  const prev = state.currentMatchIdx;
   state.currentMatchIdx = ((idx % state.searchMatches.length) + state.searchMatches.length) % state.searchMatches.length;
-  el.messagesList.querySelectorAll('mark.search-hit.active-hit').forEach(mk => mk.classList.remove('active-hit'));
-  const targetRow = state.searchMatches[state.currentMatchIdx];
-  targetRow.querySelectorAll('mark.search-hit').forEach(mk => mk.classList.add('active-hit'));
-  targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const hit = state.searchMatches[state.currentMatchIdx];
   el.searchCount.textContent = (state.currentMatchIdx + 1) + '/' + state.searchMatches.length;
+  const lt = listTop();
+  const itemTop = lt + state.prefix[hit.itemIndex];
+  const target = Math.max(0, itemTop - el.chatContainer.clientHeight / 2 + state.heights[hit.itemIndex] / 2);
+  const far = Math.abs(el.chatContainer.scrollTop - target) > 3000;
+  el.chatContainer.scrollTo({ top: target, behavior: far ? 'auto' : 'smooth' });
+  renderWindow();
+  if (prev >= 0 && state.searchMatches[prev]) refreshRowBody(state.searchMatches[prev].itemIndex);
+  refreshRowBody(hit.itemIndex);
+  // Re-center after real heights settle (estimates may shift the target slightly)
+  setTimeout(() => {
+    if (!state.searchMatches[state.currentMatchIdx]) return;
+    const h2 = state.searchMatches[state.currentMatchIdx];
+    const t2 = Math.max(0, listTop() + state.prefix[h2.itemIndex] - el.chatContainer.clientHeight / 2 + state.heights[h2.itemIndex] / 2);
+    if (Math.abs(el.chatContainer.scrollTop - t2) > 40) el.chatContainer.scrollTo({ top: t2, behavior: 'auto' });
+    renderWindow();
+    refreshRowBody(h2.itemIndex);
+  }, 120);
 }
 
 /* ================= Auto-scroll ================= */
@@ -760,18 +968,18 @@ function scheduleStep(delay) {
 function stepToNextMessage() {
   if (!state.isPlaying || state.scrollMode !== 'step') return;
   if (state.isUserTouching) { scheduleStep(400); return; }
-  const rows = el.messagesList.querySelectorAll('.msg-row');
-  const viewTop = el.chatContainer.scrollTop + 70;
-  let target = null;
-  for (const row of rows) {
-    if (row.offsetTop > viewTop + 4) { target = row; break; }
+  const lt = listTop();
+  const viewTop = el.chatContainer.scrollTop - lt + 70;
+  let target = -1;
+  for (let i = findItemAt(viewTop); i < state.items.length; i++) {
+    if (state.items[i].kind === 'msg' && state.prefix[i] > viewTop + 4) { target = i; break; }
   }
-  if (!target) {
+  if (target < 0) {
     stopAutoScroll();
     showToast('وصلنا لنهاية المحادثة 🏁');
     return;
   }
-  el.chatContainer.scrollTo({ top: Math.max(0, target.offsetTop - 64), behavior: 'smooth' });
+  el.chatContainer.scrollTo({ top: Math.max(0, lt + state.prefix[target] - 64), behavior: 'smooth' });
   scheduleStep(state.stepDelayMs);
 }
 function setScrollMode(mode, announce = true) {
@@ -818,7 +1026,7 @@ el.chatContainer.addEventListener('wheel', () => { handleUserTouchStart(); handl
 let scrollRaf = null;
 el.chatContainer.addEventListener('scroll', () => {
   if (scrollRaf) return;
-  scrollRaf = requestAnimationFrame(() => { scrollRaf = null; updateProgressUI(); updateStickyDate(); });
+  scrollRaf = requestAnimationFrame(() => { scrollRaf = null; renderWindow(); updateProgressUI(); updateStickyDate(); });
 }, { passive: true });
 el.chatContainer.addEventListener('click', () => {
   if (!document.body.classList.contains('clean-mode')) return;
@@ -832,7 +1040,21 @@ el.chatContainer.addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && state.isPlaying) acquireWakeLock();
 });
-window.addEventListener('resize', () => rebuildRowOffsets());
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (!state.items || state.items.length === 0) return;
+    const w = el.chatContainer.clientWidth;
+    if (w !== state.lastContainerWidth) {
+      state.lastContainerWidth = w;
+      const anchor = firstVisibleItemIndex();
+      resetHeights();
+      el.chatContainer.scrollTop = listTop() + state.prefix[Math.min(anchor, state.items.length - 1)];
+    }
+    renderWindow();
+  }, 120);
+});
 
 /* ================= Demo chats ================= */
 const DEMO_CHAT_TXT = `12/05/2025, 9:15 م - الرسائل والمكالمات مشفرة تماماً بين الطرفين. لا يمكن لأي طرف ثالث قراءتها.
@@ -1029,7 +1251,14 @@ el.fontSizeSlider.addEventListener('input', (e) => {
   document.documentElement.style.setProperty('--msg-font-size', px + 'px');
   el.fontSizeLabel.textContent = px + 'px';
   saveSettings();
-  setTimeout(rebuildRowOffsets, 60);
+  clearTimeout(state.fontResizeTimer);
+  state.fontResizeTimer = setTimeout(() => {
+    if (!state.items || state.items.length === 0) return;
+    const anchor = firstVisibleItemIndex();
+    resetHeights();
+    el.chatContainer.scrollTop = listTop() + state.prefix[Math.min(anchor, state.items.length - 1)];
+    renderWindow();
+  }, 80);
 });
 document.querySelectorAll('.theme-btn').forEach(btn => btn.addEventListener('click', () => {
   applyTheme(btn.dataset.theme);
@@ -1049,12 +1278,11 @@ el.btnToggleSearch.addEventListener('click', () => {
 el.btnCloseSearch.addEventListener('click', () => {
   el.searchBar.classList.remove('open');
   el.searchInput.value = '';
-  el.searchCount.textContent = '0/0';
-  renderMessages('');
+  runSearch('');
 });
 el.searchInput.addEventListener('input', (e) => {
   clearTimeout(state.searchDebounce);
-  state.searchDebounce = setTimeout(() => renderMessages(e.target.value), 220);
+  state.searchDebounce = setTimeout(() => runSearch(e.target.value), 120);
 });
 el.searchInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') jumpToSearchMatch(state.currentMatchIdx + (e.shiftKey ? -1 : 1));
