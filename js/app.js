@@ -305,14 +305,15 @@ function renderSavedList() {
       if (!delBtn.classList.contains('confirm')) {
         delBtn.classList.add('confirm');
         delBtn.textContent = 'متأكد؟';
-        setTimeout(() => { delBtn.classList.remove('confirm'); delBtn.textContent = '🗑️'; }, 2600);
+        setTimeout(() => { delBtn.classList.remove('confirm'); delBtn.textContent = '🗑️'; }, 4500);
         return;
       }
+      const wasOpen = state.currentChatId === entry.id;
       await chatDelete(entry.id);
-      if (state.currentChatId === entry.id) state.currentChatId = null;
+      if (wasOpen) state.currentChatId = null;
       state.savedChats = await chatsAll();
       renderSavedList();
-      showToast('تم حذف المحادثة المحفوظة 🗑️');
+      showToast(wasOpen ? 'تم حذف النسخة المحفوظة — المحادثة المفتوحة هتفضل معروضة لحد ما تقفلها 🗑️' : 'تم حذف المحادثة المحفوظة 🗑️', 3200);
     });
     el.savedList.appendChild(item);
   });
