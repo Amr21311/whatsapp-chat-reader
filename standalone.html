@@ -484,6 +484,34 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
   .toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
 }
 
+
+/* ---------- Saved chats list ---------- */
+.saved-section { display: flex; flex-direction: column; gap: 8px; }
+.saved-title { margin: 2px 0 0; font-size: .85rem; font-weight: 700; color: var(--text-primary); }
+.saved-list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+.saved-item {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px; cursor: pointer;
+  background: var(--bg-panel-elevated); border: 1px solid var(--border-subtle); border-radius: 12px;
+  transition: background .15s;
+}
+.saved-item:hover { background: var(--input-field-bg); }
+.saved-item:active { transform: scale(.99); }
+.saved-avatar {
+  width: 42px; height: 42px; border-radius: 50%; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1rem; font-weight: 700; color: #fff;
+}
+.saved-texts { flex: 1; min-width: 0; }
+.saved-name { margin: 0; font-size: .9rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.saved-sub { margin: 1px 0 0; font-size: .72rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.saved-delete {
+  flex-shrink: 0; min-width: 44px; height: 44px; border: 0; border-radius: 10px; cursor: pointer;
+  background: transparent; font-size: 1rem; color: var(--text-secondary);
+}
+.saved-delete:hover { background: rgba(239,68,68,.15); }
+.saved-delete.confirm { background: #ef4444; color: #fff; font-size: .72rem; font-weight: 700; padding: 0 10px; }
+.saved-hint { margin: 0; font-size: .7rem; color: var(--text-secondary); line-height: 1.6; }
+
 </style>
 </head>
 <body class="theme-wa-dark">
@@ -629,6 +657,12 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
             <div class="progress-track"><div id="fileProgressBar" class="progress-fill"></div></div>
           </div>
 
+          <div id="savedSection" class="saved-section hidden">
+            <p class="saved-title">💬 محادثاتك المحفوظة على الجهاز</p>
+            <div id="savedList" class="saved-list"></div>
+            <p class="saved-hint">اضغط على محادثة لفتحها فورًا — مش هيتم تحميل أي ملف تلقائيًا عند فتح التطبيق</p>
+          </div>
+
           <div class="demo-row">
             <button id="btnLoadDemo" class="primary-btn">✨ محادثة فردية</button>
             <button id="btnLoadDemoGroup" class="primary-btn">👥 محادثة مجموعة</button>
@@ -750,7 +784,14 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 
           <button id="btnInstallSettings" class="accent-link-btn install-btn">📲 تثبيت التطبيق على الموبايل</button>
           <button id="btnImportNewFromSettings" class="accent-link-btn">📂 استيراد ملف محادثة جديد</button>
-          <button id="btnClearSaved" class="danger-btn" style="width:100%">🗑️ مسح المحادثة المحفوظة على الجهاز</button>
+          <div class="toggle-row">
+            <div>
+              <p class="t-title">فتح آخر محادثة تلقائيًا</p>
+              <p class="t-sub">الافتراضي: التطبيق يفتح على قائمة محادثاتك المحفوظة وتختار بنفسك</p>
+            </div>
+            <input id="toggleAutoOpen" type="checkbox" />
+          </div>
+          <button id="btnClearSaved" class="danger-btn" style="width:100%">🗑️ مسح كل المحادثات المحفوظة على الجهاز</button>
         </div>
       </div>
     </div>
@@ -868,6 +909,7 @@ const el = {
   statsBox: $('statsBox'),
   toggleAutoResume: $('toggleAutoResume'), fontSizeSlider: $('fontSizeSlider'), fontSizeLabel: $('fontSizeLabel'),
   btnImportNewFromSettings: $('btnImportNewFromSettings'), btnClearSaved: $('btnClearSaved'),
+  savedSection: $('savedSection'), savedList: $('savedList'), toggleAutoOpen: $('toggleAutoOpen'),
   btnInstallSettings: $('btnInstallSettings'),
   btnPlayPause: $('btnPlayPause'), playIcon: $('playIcon'), playLabel: $('playLabel'),
   speedSlider: $('speedSlider'), speedValueLabel: $('speedValueLabel'),
@@ -930,7 +972,7 @@ function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
       theme: state.theme, emojiMode: state.emojiMode, flipSides: state.flipSides,
-      showNamesMode: state.showNamesMode, autoResumeOnTouch: state.autoResumeOnTouch,
+      showNamesMode: state.showNamesMode, autoResumeOnTouch: state.autoResumeOnTouch, autoOpenLast: state.autoOpenLast,
       speedPxPerSec: state.speedPxPerSec, scrollMode: state.scrollMode,
       stepDelayMs: state.stepDelayMs, fontPx: Number(el.fontSizeSlider.value)
     }));
@@ -946,6 +988,7 @@ function loadSettings() {
     if (typeof s.flipSides === 'boolean') { state.flipSides = s.flipSides; el.toggleFlipSides.checked = s.flipSides; document.body.classList.toggle('flip-sides', s.flipSides); }
     if (s.showNamesMode) { state.showNamesMode = s.showNamesMode; el.selectShowNames.value = s.showNamesMode; }
     if (typeof s.autoResumeOnTouch === 'boolean') { state.autoResumeOnTouch = s.autoResumeOnTouch; el.toggleAutoResume.checked = s.autoResumeOnTouch; }
+    if (typeof s.autoOpenLast === 'boolean') { state.autoOpenLast = s.autoOpenLast; el.toggleAutoOpen.checked = s.autoOpenLast; }
     if (s.speedPxPerSec) { state.speedPxPerSec = s.speedPxPerSec; el.speedSlider.value = s.speedPxPerSec; el.speedValueLabel.textContent = s.speedPxPerSec + ' px/s'; }
     if (s.stepDelayMs) { state.stepDelayMs = s.stepDelayMs; el.stepDelaySlider.value = s.stepDelayMs; el.stepDelayLabel.textContent = (s.stepDelayMs / 1000).toFixed(1).replace(/\.0$/, '') + ' ث'; }
     if (s.scrollMode) setScrollMode(s.scrollMode, false);
@@ -954,62 +997,190 @@ function loadSettings() {
   } catch (e) { /* ignore */ }
 }
 
-/* ================= IndexedDB: last chat on-device ================= */
-const IDB_NAME = 'wa-reader-db', IDB_STORE = 'kv', IDB_KEY = 'lastChat';
+/* ================= IndexedDB: saved chats on-device =================
+   Chats are stored as extracted text (+ media blobs for ZIP imports) so
+   reopening one is instant: no re-extraction, no auto-load on boot. */
+const IDB_NAME = 'wa-reader-db', IDB_STORE = 'kv', IDB_KEY = 'lastChat', CHATS_STORE = 'chats';
 function idbOpen() {
   return new Promise((resolve, reject) => {
     if (!window.indexedDB) return reject(new Error('no idb'));
-    const req = indexedDB.open(IDB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+    const req = indexedDB.open(IDB_NAME, 2);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      if (!db.objectStoreNames.contains(CHATS_STORE)) db.createObjectStore(CHATS_STORE, { keyPath: 'id', autoIncrement: true });
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
-async function idbSet(value) {
-  try {
-    const db = await idbOpen();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, 'readwrite');
-      tx.objectStore(IDB_STORE).put(value, IDB_KEY);
-      tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-  } catch (e) { /* non-fatal */ }
+function idbTx(store, mode, fn) {
+  return idbOpen().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction(store, mode);
+    const req = fn(tx.objectStore(store));
+    tx.oncomplete = () => { db.close(); resolve(req && req.result); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
 }
-async function idbGet() {
+async function chatsAll() {
   try {
-    const db = await idbOpen();
-    const val = await new Promise((resolve, reject) => {
-      const req = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get(IDB_KEY);
-      req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
-    });
-    db.close();
-    return val || null;
-  } catch (e) { return null; }
+    const rows = await idbTx(CHATS_STORE, 'readonly', s => s.getAll());
+    return (rows || []).sort((a, b) => (b.lastOpenedAt || b.savedAt || 0) - (a.lastOpenedAt || a.savedAt || 0));
+  } catch (e) { return []; }
 }
-async function idbClear() {
+async function chatPut(entry) {
+  try { return await idbTx(CHATS_STORE, 'readwrite', s => s.put(entry)); } catch (e) { return null; }
+}
+async function chatDelete(id) {
+  try { await idbTx(CHATS_STORE, 'readwrite', s => s.delete(id)); } catch (e) { /* ignore */ }
+}
+async function chatsClear() {
   try {
-    const db = await idbOpen();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, 'readwrite');
-      tx.objectStore(IDB_STORE).delete(IDB_KEY);
-      tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
-    });
-    db.close();
+    await idbTx(CHATS_STORE, 'readwrite', s => s.clear());
+    await idbTx(IDB_STORE, 'readwrite', s => s.delete(IDB_KEY));
   } catch (e) { /* ignore */ }
 }
-function persistLastChat(source) {
-  // source: {kind:'file', file:File} | {kind:'text', text}
-  const payload = {
-    kind: source.kind,
-    fileName: state.fileName || '',
-    text: source.kind === 'text' ? source.text : undefined,
-    fileBlob: source.kind === 'file' ? source.file : undefined,
+async function legacyGet() {
+  try { return (await idbTx(IDB_STORE, 'readonly', s => s.get(IDB_KEY))) || null; } catch (e) { return null; }
+}
+
+const MEDIA_STORE_CAP = 100 * 1024 * 1024;
+async function saveChatEntry({ text, media, fileName }) {
+  const msgCount = state.messages.filter(m => m.type === 'msg').length;
+  let mediaToStore = media || [];
+  let mediaDropped = false;
+  const totalBytes = mediaToStore.reduce((sum, m) => sum + (m.blob ? m.blob.size : 0), 0);
+  if (totalBytes > MEDIA_STORE_CAP) { mediaToStore = []; mediaDropped = true; }
+  const entry = {
+    name: state.customDisplayName || fileName || 'محادثة واتساب',
+    fileName: fileName || '',
+    text,
+    media: mediaToStore,
+    mediaDropped,
+    msgCount,
+    isGroup: state.isGroup,
     meSender: state.meSender, otherSender: state.otherSender,
     displayName: state.customDisplayName, statusText: state.statusText,
-    savedAt: Date.now()
+    savedAt: Date.now(), lastOpenedAt: Date.now()
   };
-  idbSet(payload);
+  const dupe = state.savedChats.find(c => c.fileName === entry.fileName && c.msgCount === msgCount && c.text && c.text.length === text.length);
+  if (dupe) { entry.id = dupe.id; entry.savedAt = dupe.savedAt; }
+  const id = await chatPut(entry);
+  if (id != null) entry.id = id;
+  state.currentChatId = entry.id != null ? entry.id : null;
+  state.savedChats = await chatsAll();
+  // Keep at most 30 saved chats
+  while (state.savedChats.length > 30) {
+    const oldest = state.savedChats[state.savedChats.length - 1];
+    await chatDelete(oldest.id);
+    state.savedChats = await chatsAll();
+  }
+  renderSavedList();
+  return entry;
+}
+
+async function openSavedChat(entry) {
+  clearMediaMap();
+  (entry.media || []).forEach(m => {
+    if (!m.blob) return;
+    const url = URL.createObjectURL(m.blob);
+    state.mediaMap.set(m.name, url);
+    state.mediaObjectUrls.push(url);
+  });
+  const ok = loadChatData(entry.text, { fileName: entry.fileName || '', restored: true, chatId: entry.id });
+  if (!ok) return;
+  applySavedChoices(entry);
+  entry.lastOpenedAt = Date.now();
+  await chatPut(entry);
+  state.savedChats = await chatsAll();
+  renderSavedList();
+}
+
+function savedDateLabel(ts) {
+  try {
+    return new Date(ts).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+  } catch (e) { return ''; }
+}
+
+function renderSavedList() {
+  if (!el.savedSection || !el.savedList) return;
+  const chats = state.savedChats || [];
+  el.savedSection.classList.toggle('hidden', chats.length === 0);
+  el.savedList.innerHTML = '';
+  chats.forEach(entry => {
+    const item = document.createElement('div');
+    item.className = 'saved-item';
+    const initial = entry.isGroup ? '👥' : ((entry.name || 'م').replace(/^~\s*/, '').charAt(0) || 'م');
+    const mediaNote = entry.media && entry.media.length ? ' • 📎 وسائط' : (entry.mediaDropped ? ' • بدون وسائط محفوظة' : '');
+    item.innerHTML =
+      '<div class="saved-avatar" style="background:' + AVATAR_COLORS[hashCode(entry.name || '') % AVATAR_COLORS.length] + '">' + escapeHtml(initial) + '</div>' +
+      '<div class="saved-texts"><p class="saved-name">' + escapeHtml(entry.name || 'محادثة واتساب') + '</p>' +
+      '<p class="saved-sub">' + (entry.msgCount || 0).toLocaleString('ar-EG') + ' رسالة • ' + escapeHtml(savedDateLabel(entry.savedAt)) + mediaNote + '</p></div>' +
+      '<button class="saved-delete" title="حذف المحادثة المحفوظة" aria-label="حذف المحادثة المحفوظة">🗑️</button>';
+    item.addEventListener('click', () => openSavedChat(entry));
+    const delBtn = item.querySelector('.saved-delete');
+    delBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!delBtn.classList.contains('confirm')) {
+        delBtn.classList.add('confirm');
+        delBtn.textContent = 'متأكد؟';
+        setTimeout(() => { delBtn.classList.remove('confirm'); delBtn.textContent = '🗑️'; }, 2600);
+        return;
+      }
+      await chatDelete(entry.id);
+      if (state.currentChatId === entry.id) state.currentChatId = null;
+      state.savedChats = await chatsAll();
+      renderSavedList();
+      showToast('تم حذف المحادثة المحفوظة 🗑️');
+    });
+    el.savedList.appendChild(item);
+  });
+}
+
+async function migrateLegacyChat() {
+  const legacy = await legacyGet();
+  if (!legacy) return;
+  try {
+    if (legacy.kind === 'text' && legacy.text) {
+      const parsed = WAParser.parseWhatsAppText(legacy.text);
+      const msgCount = parsed.messages.filter(m => m.type === 'msg').length;
+      if (msgCount > 0) {
+        await chatPut({
+          name: legacy.displayName || legacy.fileName || 'محادثة واتساب',
+          fileName: legacy.fileName || '', text: legacy.text, media: [], mediaDropped: false,
+          msgCount, isGroup: parsed.senders.length > 2,
+          meSender: legacy.meSender || '', otherSender: legacy.otherSender || '',
+          displayName: legacy.displayName || '', statusText: legacy.statusText || '',
+          savedAt: legacy.savedAt || Date.now(), lastOpenedAt: legacy.savedAt || Date.now()
+        });
+      }
+    } else if (legacy.kind === 'file' && legacy.fileBlob) {
+      const file = legacy.fileBlob instanceof File ? legacy.fileBlob
+        : new File([legacy.fileBlob], legacy.fileName || 'chat.txt', { type: legacy.fileBlob.type || '' });
+      setFileProgress(true, 'بنجهز محادثتك المحفوظة...', 20);
+      const { text, media } = await extractFileContent(file);
+      setFileProgress(false);
+      const parsed = WAParser.parseWhatsAppText(text);
+      const msgCount = parsed.messages.filter(m => m.type === 'msg').length;
+      if (msgCount > 0) {
+        let mediaToStore = media || [];
+        let mediaDropped = false;
+        if (mediaToStore.reduce((s, m) => s + (m.blob ? m.blob.size : 0), 0) > MEDIA_STORE_CAP) { mediaToStore = []; mediaDropped = true; }
+        await chatPut({
+          name: legacy.displayName || legacy.fileName || 'محادثة واتساب',
+          fileName: legacy.fileName || '', text, media: mediaToStore, mediaDropped,
+          msgCount, isGroup: parsed.senders.length > 2,
+          meSender: legacy.meSender || '', otherSender: legacy.otherSender || '',
+          displayName: legacy.displayName || '', statusText: legacy.statusText || '',
+          savedAt: legacy.savedAt || Date.now(), lastOpenedAt: legacy.savedAt || Date.now()
+        });
+      }
+    }
+    await idbTx(IDB_STORE, 'readwrite', s => s.delete(IDB_KEY));
+  } catch (e) {
+    setFileProgress(false);
+    console.warn('Legacy chat migration failed:', e);
+  }
 }
 
 /* ================= File extraction ================= */
@@ -1081,9 +1252,10 @@ async function extractFromZip(file) {
   setFileProgress(true, 'جاري استخراج المحادثة والوسائط...', 45);
   const text = await zip.files[chatName].async('string');
 
-  // Load media into object URLs keyed by basename
+  // Load media into object URLs keyed by basename (and keep blobs for saving)
   clearMediaMap();
   const mediaNames = names.filter(n => /\.(jpe?g|png|gif|webp|mp4|mov|3gp|opus|ogg|mp3|m4a|aac)$/i.test(n));
+  const media = [];
   let done = 0;
   for (const n of mediaNames) {
     const blob = await zip.files[n].async('blob');
@@ -1091,11 +1263,24 @@ async function extractFromZip(file) {
     const base = n.split('/').pop();
     state.mediaMap.set(base, url);
     state.mediaObjectUrls.push(url);
+    media.push({ name: base, blob });
     done++;
     setFileProgress(true, 'جاري تجهيز الوسائط (' + done + '/' + mediaNames.length + ')...', 45 + (done / Math.max(1, mediaNames.length)) * 50);
   }
   setFileProgress(true, 'اكتمل الاستخراج ✅', 100);
-  return text;
+  return { text, media };
+}
+
+async function extractFileContent(file) {
+  const nameLower = (file.name || '').toLowerCase();
+  if (nameLower.endsWith('.docx')) return { text: await extractTextFromDocx(file), media: [] };
+  if (nameLower.endsWith('.pdf')) return { text: await extractTextFromPdf(file), media: [] };
+  if (nameLower.endsWith('.zip')) return extractFromZip(file);
+  clearMediaMap();
+  setFileProgress(true, 'جاري قراءة الملف النصي...', 50);
+  const text = await file.text();
+  setFileProgress(true, 'اكتمل التحميل ✅', 100);
+  return { text, media: [] };
 }
 
 function clearMediaMap() {
@@ -1108,26 +1293,20 @@ async function handleSelectedFile(file, opts = {}) {
   if (!file) return;
   const nameLower = (file.name || '').toLowerCase();
   try {
-    let extractedText = '';
     if (nameLower.endsWith('.doc')) {
       showToast('ملفات Word القديمة (.doc) مش مدعومة — افتح الملف واحفظه بصيغة .docx وبعدين ارفعه ⚠️', 4200);
       return;
     }
-    if (nameLower.endsWith('.docx')) extractedText = await extractTextFromDocx(file);
-    else if (nameLower.endsWith('.pdf')) extractedText = await extractTextFromPdf(file);
-    else if (nameLower.endsWith('.zip')) extractedText = await extractFromZip(file);
-    else if (nameLower.endsWith('.txt') || file.type === 'text/plain') {
-      clearMediaMap();
-      setFileProgress(true, 'جاري قراءة الملف النصي...', 50);
-      extractedText = await file.text();
-      setFileProgress(true, 'اكتمل التحميل ✅', 100);
-    } else {
+    const supported = nameLower.endsWith('.docx') || nameLower.endsWith('.pdf') || nameLower.endsWith('.zip') ||
+      nameLower.endsWith('.txt') || file.type === 'text/plain';
+    if (!supported) {
       showToast('صيغة الملف غير مدعومة. اختر TXT أو ZIP أو Word (.docx) أو PDF ⚠️', 3400);
       return;
     }
+    const { text: extractedText, media } = await extractFileContent(file);
     setTimeout(() => setFileProgress(false), 350);
     const ok = loadChatData(extractedText, { fileName: file.name, restored: opts.restored });
-    if (ok && !opts.restored) persistLastChat({ kind: 'file', file });
+    if (ok && !opts.restored) await saveChatEntry({ text: extractedText, media, fileName: file.name });
     if (ok && opts.savedChoices) applySavedChoices(opts.savedChoices);
   } catch (err) {
     console.error('File extraction error:', err);
@@ -1146,6 +1325,7 @@ function loadChatData(rawText, opts = {}) {
   }
 
   stopAutoScroll();
+  state.currentChatId = opts.chatId != null ? opts.chatId : null;
   state.messages = parsed.messages;
   state.senders = parsed.senders;
   state.senderCounts = parsed.senderCounts;
@@ -1909,7 +2089,7 @@ el.btnParsePasted.addEventListener('click', () => {
   const text = el.pasteInput.value.trim();
   if (!text) { showToast('من فضلك الصق نص المحادثة أولاً'); return; }
   clearMediaMap();
-  if (loadChatData(text, { fileName: '' })) persistLastChat({ kind: 'text', text });
+  if (loadChatData(text, { fileName: '' })) saveChatEntry({ text, media: [], fileName: '' });
 });
 el.btnLoadDemo.addEventListener('click', () => { clearMediaMap(); loadChatData(DEMO_CHAT_TXT, { fileName: 'WhatsApp Chat with كريم.txt' }); });
 el.btnLoadDemoGroup.addEventListener('click', () => { clearMediaMap(); loadChatData(DEMO_GROUP_TXT, { fileName: 'رحلة الجمعة.txt' }); });
@@ -1997,13 +2177,15 @@ el.btnSwapSenders.addEventListener('click', () => {
   persistChoices();
   showToast('تم تبديل الطرفين ⇄');
 });
-function persistChoices() {
-  idbGet().then(saved => {
-    if (!saved) return;
-    saved.meSender = state.meSender; saved.otherSender = state.otherSender;
-    saved.displayName = state.customDisplayName; saved.statusText = state.statusText;
-    idbSet(saved);
-  });
+async function persistChoices() {
+  if (state.currentChatId == null) return;
+  const entry = state.savedChats.find(c => c.id === state.currentChatId);
+  if (!entry) return;
+  entry.meSender = state.meSender; entry.otherSender = state.otherSender;
+  entry.displayName = state.customDisplayName; entry.statusText = state.statusText;
+  entry.name = state.customDisplayName || entry.name;
+  await chatPut(entry);
+  renderSavedList();
 }
 el.toggleFlipSides.addEventListener('change', (e) => {
   state.flipSides = e.target.checked;
@@ -2054,9 +2236,13 @@ document.querySelectorAll('.theme-btn').forEach(btn => btn.addEventListener('cli
 }));
 el.btnImportNewFromSettings.addEventListener('click', () => { closeSettings(); el.importModal.classList.add('open'); });
 el.btnClearSaved.addEventListener('click', async () => {
-  await idbClear();
-  showToast('تم مسح المحادثة المحفوظة من الجهاز 🗑️');
+  await chatsClear();
+  state.savedChats = [];
+  state.currentChatId = null;
+  renderSavedList();
+  showToast('تم مسح كل المحادثات المحفوظة من الجهاز 🗑️');
 });
+el.toggleAutoOpen.addEventListener('change', (e) => { state.autoOpenLast = e.target.checked; saveSettings(); });
 
 /* ================= Events: search ================= */
 el.btnToggleSearch.addEventListener('click', () => {
@@ -2118,15 +2304,12 @@ if ('serviceWorker' in navigator) {
 /* ================= Boot ================= */
 loadSettings();
 updatePlayButtonUI();
-(async function restoreLastChat() {
-  const saved = await idbGet();
-  if (!saved) return;
-  if (saved.kind === 'text' && saved.text) {
-    if (loadChatData(saved.text, { fileName: saved.fileName || '', restored: true })) applySavedChoices(saved);
-  } else if (saved.kind === 'file' && saved.fileBlob) {
-    const file = saved.fileBlob instanceof File ? saved.fileBlob
-      : new File([saved.fileBlob], saved.fileName || 'chat.txt', { type: saved.fileBlob.type || '' });
-    await handleSelectedFile(file, { restored: true, savedChoices: saved });
+(async function bootSavedChats() {
+  await migrateLegacyChat();
+  state.savedChats = await chatsAll();
+  renderSavedList();
+  if (state.autoOpenLast && state.savedChats.length > 0) {
+    openSavedChat(state.savedChats[0]);
   }
 })();
 

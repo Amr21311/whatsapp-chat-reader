@@ -159,6 +159,12 @@
             <div class="progress-track"><div id="fileProgressBar" class="progress-fill"></div></div>
           </div>
 
+          <div id="savedSection" class="saved-section hidden">
+            <p class="saved-title">💬 محادثاتك المحفوظة على الجهاز</p>
+            <div id="savedList" class="saved-list"></div>
+            <p class="saved-hint">اضغط على محادثة لفتحها فورًا — مش هيتم تحميل أي ملف تلقائيًا عند فتح التطبيق</p>
+          </div>
+
           <div class="demo-row">
             <button id="btnLoadDemo" class="primary-btn">✨ محادثة فردية</button>
             <button id="btnLoadDemoGroup" class="primary-btn">👥 محادثة مجموعة</button>
@@ -280,7 +286,14 @@
 
           <button id="btnInstallSettings" class="accent-link-btn install-btn">📲 تثبيت التطبيق على الموبايل</button>
           <button id="btnImportNewFromSettings" class="accent-link-btn">📂 استيراد ملف محادثة جديد</button>
-          <button id="btnClearSaved" class="danger-btn" style="width:100%">🗑️ مسح المحادثة المحفوظة على الجهاز</button>
+          <div class="toggle-row">
+            <div>
+              <p class="t-title">فتح آخر محادثة تلقائيًا</p>
+              <p class="t-sub">الافتراضي: التطبيق يفتح على قائمة محادثاتك المحفوظة وتختار بنفسك</p>
+            </div>
+            <input id="toggleAutoOpen" type="checkbox" />
+          </div>
+          <button id="btnClearSaved" class="danger-btn" style="width:100%">🗑️ مسح كل المحادثات المحفوظة على الجهاز</button>
         </div>
       </div>
     </div>
