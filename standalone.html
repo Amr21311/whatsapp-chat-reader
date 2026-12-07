@@ -1063,7 +1063,7 @@ async function saveChatEntry({ text, media, fileName }) {
     displayName: state.customDisplayName, statusText: state.statusText,
     savedAt: Date.now(), lastOpenedAt: Date.now()
   };
-  const dupe = state.savedChats.find(c => c.fileName === entry.fileName && c.msgCount === msgCount && c.text && c.text.length === text.length);
+  const dupe = state.savedChats.find(c => c.fileName === entry.fileName && c.text === text);
   if (dupe) { entry.id = dupe.id; entry.savedAt = dupe.savedAt; }
   const id = await chatPut(entry);
   if (id != null) entry.id = id;
