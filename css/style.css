@@ -4,7 +4,7 @@
     'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
   --msg-font-size: 15px;
   --dock-w: 252px;
-  --dock-maxh: none;
+  --dock-h: auto;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
@@ -121,6 +121,7 @@ body { background: var(--bg-app); color: var(--text-primary); }
 .sticky-date span {
   background: var(--date-pill-bg); color: var(--date-pill-text); font-size: .7rem; font-weight: 600;
   padding: 4px 12px; border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.18);
+  opacity: .94; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
 }
 
 /* ---------- Bubbles ---------- */
@@ -216,7 +217,8 @@ body:not(.clean-mode) .show-in-clean-only { display: none !important; }
   box-shadow: 0 -4px 16px rgba(0,0,0,.18);
   position: relative;
 }
-.dock-body { max-height: var(--dock-maxh); overflow-y: auto; }
+.dock-body { height: var(--dock-h); max-height: 62dvh; overflow-y: auto; }
+.dock-handle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
 .dock-handle {
   position: relative; display: flex; align-items: center; justify-content: center;
   height: 46px; margin: -6px -4px 2px; cursor: ns-resize; touch-action: none; user-select: none;
@@ -459,7 +461,7 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
     padding-inline-end: calc(12px + env(safe-area-inset-right));
   }
   body.dock-anim #appShell { transition: grid-template-columns .22s ease; }
-  .dock-body { max-height: none; overflow: visible; display: flex; flex-direction: column; gap: 10px; }
+  .dock-body { height: auto; max-height: none; overflow: visible; display: flex; flex-direction: column; gap: 10px; }
   .dock-handle {
     position: absolute; inset-inline-start: 0; top: 0; bottom: 0;
     width: 44px; height: auto; margin: 0;
