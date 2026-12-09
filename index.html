@@ -85,6 +85,12 @@
 
     <!-- ===== Auto-scroll dock ===== -->
     <div id="controlDock" class="control-dock hide-in-clean">
+      <div id="dockHandle" class="dock-handle" role="separator" aria-label="اسحب لتغيير حجم القائمة">
+        <span class="dock-grip" aria-hidden="true"></span>
+        <button id="btnDockToggle" class="dock-toggle" type="button" aria-label="طي القائمة" title="طي / فتح القائمة">›</button>
+        <button id="btnPlayPauseMini" class="dock-mini-play" type="button" aria-label="تشغيل أو إيقاف السكرول التلقائي" title="تشغيل / إيقاف">▶</button>
+      </div>
+      <div class="dock-body">
       <div class="progress-row">
         <span id="progressText" class="progress-text">0%</span>
         <input id="progressSlider" type="range" min="0" max="1000" value="0" style="flex:1" aria-label="موضع القراءة" />
@@ -123,6 +129,7 @@
         <span>الانتظار بين الرسائل</span>
         <input id="stepDelaySlider" type="range" min="500" max="5000" step="250" value="1800" aria-label="الانتظار بين الرسائل" />
         <b id="stepDelayLabel">1.8 ث</b>
+      </div>
       </div>
     </div>
 

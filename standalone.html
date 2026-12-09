@@ -20,6 +20,8 @@
   --font-main: 'Cairo', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
     'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
   --msg-font-size: 15px;
+  --dock-w: 252px;
+  --dock-maxh: none;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
@@ -115,7 +117,7 @@ body { background: var(--bg-app); color: var(--text-primary); }
   background-image: url("data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23888888' stroke-width='1.2' stroke-opacity='0.11'%3E%3Cpath d='M12 18c0-3 2.5-5 5.5-5s5.5 2 5.5 5-2.5 5-5.5 5-5.5-2-5.5-5z'/%3E%3Cpath d='M52 14l4 8h-8l4-8z'/%3E%3Cpath d='M16 56c2-4 8-4 10 0'/%3E%3Ccircle cx='60' cy='58' r='5'/%3E%3Cpath d='M36 36l6 6m0-6l-6 6'/%3E%3Cpath d='M64 34c2 0 4 2 4 4s-2 4-4 4'/%3E%3C/g%3E%3C/svg%3E");
   background-repeat: repeat;
 }
-#chatContainer { position: relative; flex: 1; overflow-y: auto; padding: 12px 0 24px; -webkit-overflow-scrolling: touch; }
+#chatContainer { position: relative; flex: 1; overflow-y: auto; padding: 12px 0 24px; -webkit-overflow-scrolling: touch; scroll-padding-top: 46px; }
 #messagesList { position: relative; }
 
 /* Virtual rows: only the visible window is in the DOM */
@@ -229,7 +231,34 @@ body:not(.clean-mode) .show-in-clean-only { display: none !important; }
   z-index: 20; flex-shrink: 0; padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
   background: var(--bg-panel); border-top: 1px solid var(--border-subtle);
   box-shadow: 0 -4px 16px rgba(0,0,0,.18);
+  position: relative;
 }
+.dock-body { max-height: var(--dock-maxh); overflow-y: auto; }
+.dock-handle {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  height: 46px; margin: -6px -4px 2px; cursor: ns-resize; touch-action: none; user-select: none;
+  -webkit-user-select: none;
+}
+.dock-grip {
+  width: 52px; height: 5px; border-radius: 999px; background: var(--text-secondary); opacity: .55;
+}
+.dock-toggle, .dock-mini-play {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 44px; height: 44px; border: 0; border-radius: 12px; cursor: pointer;
+  background: var(--bg-panel-elevated); color: var(--text-primary);
+  font-size: 1.15rem; font-weight: 700; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+}
+.dock-toggle { inset-inline-end: 0; transform: translateY(-50%) rotate(90deg); }
+.dock-toggle:active, .dock-mini-play:active { transform: translateY(-50%) scale(.94); }
+.dock-mini-play { inset-inline-start: 0; background: var(--accent); color: #fff; font-size: .95rem; display: none; }
+body.dock-collapsed .dock-body { display: none; }
+body.dock-collapsed .dock-mini-play { display: flex; }
+body.dock-collapsed .dock-toggle { transform: translateY(-50%) rotate(270deg); }
+body.dock-collapsed .control-dock { padding-top: 4px; }
+body.dock-dragging { cursor: ns-resize; }
+body.dock-dragging * { pointer-events: none !important; }
+body.dock-dragging .dock-handle, body.dock-dragging .dock-handle * { pointer-events: auto !important; }
 .progress-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .progress-text { width: 38px; text-align: center; font-size: .7rem; font-weight: 700; color: var(--text-secondary); }
 .jump-btn { border: 0; background: transparent; color: var(--text-secondary); font-size: .72rem; font-weight: 700; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
@@ -410,7 +439,7 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
   #appShell {
     max-width: none;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 252px;
+    grid-template-columns: minmax(0, 1fr) var(--dock-w);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas:
       "header dock"
@@ -443,8 +472,24 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
     justify-content: center;
     gap: 10px;
     padding: 12px;
+    padding-inline-start: 50px;
     padding-inline-end: calc(12px + env(safe-area-inset-right));
   }
+  body.dock-anim #appShell { transition: grid-template-columns .22s ease; }
+  .dock-body { max-height: none; overflow: visible; display: flex; flex-direction: column; gap: 10px; }
+  .dock-handle {
+    position: absolute; inset-inline-start: 0; top: 0; bottom: 0;
+    width: 44px; height: auto; margin: 0;
+    flex-direction: column; cursor: ew-resize; gap: 10px;
+  }
+  .dock-grip { width: 5px; height: 52px; }
+  .dock-toggle, .dock-mini-play { position: static; transform: none; width: 36px; }
+  .dock-toggle { height: 64px; transform: rotate(180deg); }
+  .dock-toggle:active, .dock-mini-play:active { transform: scale(.94); }
+  .dock-mini-play { height: 44px; }
+  body.dock-collapsed .dock-toggle { transform: rotate(0deg); }
+  body.dock-collapsed #controlDock { padding-inline-start: 6px; padding-inline-end: 6px; }
+  body.dock-dragging { cursor: ew-resize; }
   .progress-row { margin-bottom: 0; }
   .dock-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .play-btn { grid-column: 1 / -1; width: 100%; min-width: 0; height: 42px; }
@@ -583,6 +628,12 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 
     <!-- ===== Auto-scroll dock ===== -->
     <div id="controlDock" class="control-dock hide-in-clean">
+      <div id="dockHandle" class="dock-handle" role="separator" aria-label="اسحب لتغيير حجم القائمة">
+        <span class="dock-grip" aria-hidden="true"></span>
+        <button id="btnDockToggle" class="dock-toggle" type="button" aria-label="طي القائمة" title="طي / فتح القائمة">›</button>
+        <button id="btnPlayPauseMini" class="dock-mini-play" type="button" aria-label="تشغيل أو إيقاف السكرول التلقائي" title="تشغيل / إيقاف">▶</button>
+      </div>
+      <div class="dock-body">
       <div class="progress-row">
         <span id="progressText" class="progress-text">0%</span>
         <input id="progressSlider" type="range" min="0" max="1000" value="0" style="flex:1" aria-label="موضع القراءة" />
@@ -621,6 +672,7 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
         <span>الانتظار بين الرسائل</span>
         <input id="stepDelaySlider" type="range" min="500" max="5000" step="250" value="1800" aria-label="الانتظار بين الرسائل" />
         <b id="stepDelayLabel">1.8 ث</b>
+      </div>
       </div>
     </div>
 
@@ -863,6 +915,11 @@ const state = {
   wakeLock: null,
   lastTapTime: 0,
 
+  // control dock size (landscape width / portrait max-height), user-resizable
+  dockW: 252,
+  dockMaxH: null,
+  dockCollapsed: false,
+
   // search
   searchMatches: [],
   currentMatchIdx: -1,
@@ -912,6 +969,7 @@ const el = {
   savedSection: $('savedSection'), savedList: $('savedList'), toggleAutoOpen: $('toggleAutoOpen'),
   btnInstallSettings: $('btnInstallSettings'),
   btnPlayPause: $('btnPlayPause'), playIcon: $('playIcon'), playLabel: $('playLabel'),
+  controlDock: $('controlDock'), dockHandle: $('dockHandle'), btnDockToggle: $('btnDockToggle'), btnPlayPauseMini: $('btnPlayPauseMini'),
   speedSlider: $('speedSlider'), speedValueLabel: $('speedValueLabel'),
   progressSlider: $('progressSlider'), progressText: $('progressText'),
   btnJumpTop: $('btnJumpTop'), btnJumpBottom: $('btnJumpBottom'),
@@ -974,7 +1032,8 @@ function saveSettings() {
       theme: state.theme, emojiMode: state.emojiMode, flipSides: state.flipSides,
       showNamesMode: state.showNamesMode, autoResumeOnTouch: state.autoResumeOnTouch, autoOpenLast: state.autoOpenLast,
       speedPxPerSec: state.speedPxPerSec, scrollMode: state.scrollMode,
-      stepDelayMs: state.stepDelayMs, fontPx: Number(el.fontSizeSlider.value)
+      stepDelayMs: state.stepDelayMs, fontPx: Number(el.fontSizeSlider.value),
+      dockW: state.dockW, dockMaxH: state.dockMaxH, dockCollapsed: state.dockCollapsed
     }));
   } catch (e) { /* private mode */ }
 }
@@ -994,6 +1053,9 @@ function loadSettings() {
     if (s.scrollMode) setScrollMode(s.scrollMode, false);
     if (s.fontPx) { el.fontSizeSlider.value = s.fontPx; document.documentElement.style.setProperty('--msg-font-size', s.fontPx + 'px'); el.fontSizeLabel.textContent = s.fontPx + 'px'; }
     document.querySelectorAll('.emoji-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.emojiMode === state.emojiMode));
+    if (typeof s.dockW === 'number') state.dockW = s.dockW;
+    if (typeof s.dockMaxH === 'number' || s.dockMaxH === null) state.dockMaxH = s.dockMaxH;
+    if (typeof s.dockCollapsed === 'boolean') state.dockCollapsed = s.dockCollapsed;
   } catch (e) { /* ignore */ }
 }
 
@@ -1963,6 +2025,7 @@ function setScrollMode(mode, announce = true) {
 function updatePlayButtonUI() {
   el.playIcon.textContent = state.isPlaying ? '⏸' : '▶';
   el.playLabel.textContent = state.isPlaying ? 'إيقاف' : 'تشغيل';
+  el.btnPlayPauseMini.textContent = state.isPlaying ? '⏸' : '▶';
 }
 function updateProgressUI() {
   const maxScroll = el.chatContainer.scrollHeight - el.chatContainer.clientHeight;
@@ -2012,6 +2075,7 @@ let resizeTimer = null;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
+    applyDock();
     if (!state.items || state.items.length === 0) return;
     const w = el.chatContainer.clientWidth;
     if (w !== state.lastContainerWidth) {
@@ -2102,6 +2166,89 @@ el.importModal.addEventListener('click', (e) => {
 
 /* ================= Events: dock ================= */
 el.btnPlayPause.addEventListener('click', () => { state.isPlaying ? stopAutoScroll() : startAutoScroll(); });
+el.btnPlayPauseMini.addEventListener('click', () => { state.isPlaying ? stopAutoScroll() : startAutoScroll(); });
+
+/* ================= Resizable / collapsible control dock ================= */
+const DOCK_COLLAPSED_W = 56, DOCK_MIN_W = 190;
+function dockIsLandscape() { return window.matchMedia('(orientation: landscape) and (max-height: 620px)').matches; }
+function dockMaxW() { return Math.min(440, Math.round(window.innerWidth * 0.62)); }
+function clampDockW(w) { return Math.max(DOCK_MIN_W, Math.min(dockMaxW(), Math.round(w))); }
+function applyDock() {
+  state.dockW = clampDockW(state.dockW);
+  document.documentElement.style.setProperty('--dock-w', (state.dockCollapsed ? DOCK_COLLAPSED_W : state.dockW) + 'px');
+  document.documentElement.style.setProperty('--dock-maxh', state.dockMaxH ? state.dockMaxH + 'px' : 'none');
+  document.body.classList.toggle('dock-collapsed', state.dockCollapsed);
+  el.btnDockToggle.setAttribute('aria-label', state.dockCollapsed ? 'فتح القائمة' : 'طي القائمة');
+  el.btnDockToggle.setAttribute('aria-expanded', String(!state.dockCollapsed));
+}
+function relayoutAfterDock() {
+  setTimeout(() => window.dispatchEvent(new Event('resize')), 240);
+}
+function setDockCollapsed(collapsed) {
+  state.dockCollapsed = collapsed;
+  document.body.classList.add('dock-anim');
+  applyDock();
+  saveSettings();
+  relayoutAfterDock();
+  setTimeout(() => document.body.classList.remove('dock-anim'), 300);
+}
+el.btnDockToggle.addEventListener('click', () => setDockCollapsed(!state.dockCollapsed));
+el.dockHandle.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) setDockCollapsed(!state.dockCollapsed); });
+
+let dockDrag = null;
+el.dockHandle.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('button')) return;
+  e.preventDefault();
+  const landscape = dockIsLandscape();
+  const body = el.controlDock.querySelector('.dock-body');
+  dockDrag = {
+    landscape,
+    startX: e.clientX, startY: e.clientY,
+    startW: state.dockCollapsed ? DOCK_COLLAPSED_W : state.dockW,
+    startH: body ? body.getBoundingClientRect().height : 0,
+    moved: false
+  };
+  el.dockHandle.setPointerCapture(e.pointerId);
+  document.body.classList.add('dock-dragging');
+});
+el.dockHandle.addEventListener('pointermove', (e) => {
+  if (!dockDrag) return;
+  const dx = e.clientX - dockDrag.startX, dy = e.clientY - dockDrag.startY;
+  if (Math.abs(dx) + Math.abs(dy) > 4) dockDrag.moved = true;
+  if (dockDrag.landscape) {
+    const w = Math.max(DOCK_COLLAPSED_W, Math.min(dockMaxW(), dockDrag.startW + dx));
+    document.documentElement.style.setProperty('--dock-w', w + 'px');
+    document.body.classList.toggle('dock-collapsed', w <= 110);
+    dockDrag.liveW = w;
+  } else {
+    const h = Math.max(0, Math.min(Math.round(window.innerHeight * 0.62), dockDrag.startH - dy));
+    document.documentElement.style.setProperty('--dock-maxh', h + 'px');
+    document.body.classList.toggle('dock-collapsed', h < 70);
+    dockDrag.liveH = h;
+  }
+  window.dispatchEvent(new Event('resize'));
+});
+function endDockDrag() {
+  if (!dockDrag) return;
+  document.body.classList.remove('dock-dragging');
+  if (dockDrag.moved) {
+    if (dockDrag.landscape) {
+      if (dockDrag.liveW <= 110) state.dockCollapsed = true;
+      else { state.dockW = clampDockW(dockDrag.liveW); state.dockCollapsed = false; }
+    } else {
+      if (dockDrag.liveH < 70) state.dockCollapsed = true;
+      else { state.dockMaxH = Math.round(dockDrag.liveH); state.dockCollapsed = false; }
+    }
+    applyDock();
+    saveSettings();
+    relayoutAfterDock();
+  } else {
+    applyDock();
+  }
+  dockDrag = null;
+}
+el.dockHandle.addEventListener('pointerup', endDockDrag);
+el.dockHandle.addEventListener('pointercancel', endDockDrag);
 el.speedSlider.addEventListener('input', (e) => {
   state.speedPxPerSec = Number(e.target.value);
   el.speedValueLabel.textContent = state.speedPxPerSec + ' px/s';
@@ -2304,6 +2451,11 @@ if ('serviceWorker' in navigator) {
 
 /* ================= Boot ================= */
 loadSettings();
+try {
+  const savedDock = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+  if (!savedDock.dockW) state.dockW = clampDockW(Math.round(window.innerWidth * 0.36));
+} catch (e) { state.dockW = clampDockW(Math.round(window.innerWidth * 0.36)); }
+applyDock();
 updatePlayButtonUI();
 (async function bootSavedChats() {
   await migrateLegacyChat();

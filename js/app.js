@@ -44,6 +44,11 @@ const state = {
   wakeLock: null,
   lastTapTime: 0,
 
+  // control dock size (landscape width / portrait max-height), user-resizable
+  dockW: 252,
+  dockMaxH: null,
+  dockCollapsed: false,
+
   // search
   searchMatches: [],
   currentMatchIdx: -1,
@@ -93,6 +98,7 @@ const el = {
   savedSection: $('savedSection'), savedList: $('savedList'), toggleAutoOpen: $('toggleAutoOpen'),
   btnInstallSettings: $('btnInstallSettings'),
   btnPlayPause: $('btnPlayPause'), playIcon: $('playIcon'), playLabel: $('playLabel'),
+  controlDock: $('controlDock'), dockHandle: $('dockHandle'), btnDockToggle: $('btnDockToggle'), btnPlayPauseMini: $('btnPlayPauseMini'),
   speedSlider: $('speedSlider'), speedValueLabel: $('speedValueLabel'),
   progressSlider: $('progressSlider'), progressText: $('progressText'),
   btnJumpTop: $('btnJumpTop'), btnJumpBottom: $('btnJumpBottom'),
@@ -155,7 +161,8 @@ function saveSettings() {
       theme: state.theme, emojiMode: state.emojiMode, flipSides: state.flipSides,
       showNamesMode: state.showNamesMode, autoResumeOnTouch: state.autoResumeOnTouch, autoOpenLast: state.autoOpenLast,
       speedPxPerSec: state.speedPxPerSec, scrollMode: state.scrollMode,
-      stepDelayMs: state.stepDelayMs, fontPx: Number(el.fontSizeSlider.value)
+      stepDelayMs: state.stepDelayMs, fontPx: Number(el.fontSizeSlider.value),
+      dockW: state.dockW, dockMaxH: state.dockMaxH, dockCollapsed: state.dockCollapsed
     }));
   } catch (e) { /* private mode */ }
 }
@@ -175,6 +182,9 @@ function loadSettings() {
     if (s.scrollMode) setScrollMode(s.scrollMode, false);
     if (s.fontPx) { el.fontSizeSlider.value = s.fontPx; document.documentElement.style.setProperty('--msg-font-size', s.fontPx + 'px'); el.fontSizeLabel.textContent = s.fontPx + 'px'; }
     document.querySelectorAll('.emoji-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.emojiMode === state.emojiMode));
+    if (typeof s.dockW === 'number') state.dockW = s.dockW;
+    if (typeof s.dockMaxH === 'number' || s.dockMaxH === null) state.dockMaxH = s.dockMaxH;
+    if (typeof s.dockCollapsed === 'boolean') state.dockCollapsed = s.dockCollapsed;
   } catch (e) { /* ignore */ }
 }
 
@@ -1144,6 +1154,7 @@ function setScrollMode(mode, announce = true) {
 function updatePlayButtonUI() {
   el.playIcon.textContent = state.isPlaying ? '⏸' : '▶';
   el.playLabel.textContent = state.isPlaying ? 'إيقاف' : 'تشغيل';
+  el.btnPlayPauseMini.textContent = state.isPlaying ? '⏸' : '▶';
 }
 function updateProgressUI() {
   const maxScroll = el.chatContainer.scrollHeight - el.chatContainer.clientHeight;
@@ -1193,6 +1204,7 @@ let resizeTimer = null;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
+    applyDock();
     if (!state.items || state.items.length === 0) return;
     const w = el.chatContainer.clientWidth;
     if (w !== state.lastContainerWidth) {
@@ -1283,6 +1295,89 @@ el.importModal.addEventListener('click', (e) => {
 
 /* ================= Events: dock ================= */
 el.btnPlayPause.addEventListener('click', () => { state.isPlaying ? stopAutoScroll() : startAutoScroll(); });
+el.btnPlayPauseMini.addEventListener('click', () => { state.isPlaying ? stopAutoScroll() : startAutoScroll(); });
+
+/* ================= Resizable / collapsible control dock ================= */
+const DOCK_COLLAPSED_W = 56, DOCK_MIN_W = 190;
+function dockIsLandscape() { return window.matchMedia('(orientation: landscape) and (max-height: 620px)').matches; }
+function dockMaxW() { return Math.min(440, Math.round(window.innerWidth * 0.62)); }
+function clampDockW(w) { return Math.max(DOCK_MIN_W, Math.min(dockMaxW(), Math.round(w))); }
+function applyDock() {
+  state.dockW = clampDockW(state.dockW);
+  document.documentElement.style.setProperty('--dock-w', (state.dockCollapsed ? DOCK_COLLAPSED_W : state.dockW) + 'px');
+  document.documentElement.style.setProperty('--dock-maxh', state.dockMaxH ? state.dockMaxH + 'px' : 'none');
+  document.body.classList.toggle('dock-collapsed', state.dockCollapsed);
+  el.btnDockToggle.setAttribute('aria-label', state.dockCollapsed ? 'فتح القائمة' : 'طي القائمة');
+  el.btnDockToggle.setAttribute('aria-expanded', String(!state.dockCollapsed));
+}
+function relayoutAfterDock() {
+  setTimeout(() => window.dispatchEvent(new Event('resize')), 240);
+}
+function setDockCollapsed(collapsed) {
+  state.dockCollapsed = collapsed;
+  document.body.classList.add('dock-anim');
+  applyDock();
+  saveSettings();
+  relayoutAfterDock();
+  setTimeout(() => document.body.classList.remove('dock-anim'), 300);
+}
+el.btnDockToggle.addEventListener('click', () => setDockCollapsed(!state.dockCollapsed));
+el.dockHandle.addEventListener('dblclick', (e) => { if (!e.target.closest('button')) setDockCollapsed(!state.dockCollapsed); });
+
+let dockDrag = null;
+el.dockHandle.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('button')) return;
+  e.preventDefault();
+  const landscape = dockIsLandscape();
+  const body = el.controlDock.querySelector('.dock-body');
+  dockDrag = {
+    landscape,
+    startX: e.clientX, startY: e.clientY,
+    startW: state.dockCollapsed ? DOCK_COLLAPSED_W : state.dockW,
+    startH: body ? body.getBoundingClientRect().height : 0,
+    moved: false
+  };
+  el.dockHandle.setPointerCapture(e.pointerId);
+  document.body.classList.add('dock-dragging');
+});
+el.dockHandle.addEventListener('pointermove', (e) => {
+  if (!dockDrag) return;
+  const dx = e.clientX - dockDrag.startX, dy = e.clientY - dockDrag.startY;
+  if (Math.abs(dx) + Math.abs(dy) > 4) dockDrag.moved = true;
+  if (dockDrag.landscape) {
+    const w = Math.max(DOCK_COLLAPSED_W, Math.min(dockMaxW(), dockDrag.startW + dx));
+    document.documentElement.style.setProperty('--dock-w', w + 'px');
+    document.body.classList.toggle('dock-collapsed', w <= 110);
+    dockDrag.liveW = w;
+  } else {
+    const h = Math.max(0, Math.min(Math.round(window.innerHeight * 0.62), dockDrag.startH - dy));
+    document.documentElement.style.setProperty('--dock-maxh', h + 'px');
+    document.body.classList.toggle('dock-collapsed', h < 70);
+    dockDrag.liveH = h;
+  }
+  window.dispatchEvent(new Event('resize'));
+});
+function endDockDrag() {
+  if (!dockDrag) return;
+  document.body.classList.remove('dock-dragging');
+  if (dockDrag.moved) {
+    if (dockDrag.landscape) {
+      if (dockDrag.liveW <= 110) state.dockCollapsed = true;
+      else { state.dockW = clampDockW(dockDrag.liveW); state.dockCollapsed = false; }
+    } else {
+      if (dockDrag.liveH < 70) state.dockCollapsed = true;
+      else { state.dockMaxH = Math.round(dockDrag.liveH); state.dockCollapsed = false; }
+    }
+    applyDock();
+    saveSettings();
+    relayoutAfterDock();
+  } else {
+    applyDock();
+  }
+  dockDrag = null;
+}
+el.dockHandle.addEventListener('pointerup', endDockDrag);
+el.dockHandle.addEventListener('pointercancel', endDockDrag);
 el.speedSlider.addEventListener('input', (e) => {
   state.speedPxPerSec = Number(e.target.value);
   el.speedValueLabel.textContent = state.speedPxPerSec + ' px/s';
@@ -1485,6 +1580,11 @@ if ('serviceWorker' in navigator) {
 
 /* ================= Boot ================= */
 loadSettings();
+try {
+  const savedDock = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+  if (!savedDock.dockW) state.dockW = clampDockW(Math.round(window.innerWidth * 0.36));
+} catch (e) { state.dockW = clampDockW(Math.round(window.innerWidth * 0.36)); }
+applyDock();
 updatePlayButtonUI();
 (async function bootSavedChats() {
   await migrateLegacyChat();

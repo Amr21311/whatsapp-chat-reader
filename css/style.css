@@ -3,6 +3,8 @@
   --font-main: 'Cairo', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
     'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
   --msg-font-size: 15px;
+  --dock-w: 252px;
+  --dock-maxh: none;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
@@ -98,7 +100,7 @@ body { background: var(--bg-app); color: var(--text-primary); }
   background-image: url("data:image/svg+xml,%3Csvg width='80' height='80' viewBox='0 0 80 80' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%23888888' stroke-width='1.2' stroke-opacity='0.11'%3E%3Cpath d='M12 18c0-3 2.5-5 5.5-5s5.5 2 5.5 5-2.5 5-5.5 5-5.5-2-5.5-5z'/%3E%3Cpath d='M52 14l4 8h-8l4-8z'/%3E%3Cpath d='M16 56c2-4 8-4 10 0'/%3E%3Ccircle cx='60' cy='58' r='5'/%3E%3Cpath d='M36 36l6 6m0-6l-6 6'/%3E%3Cpath d='M64 34c2 0 4 2 4 4s-2 4-4 4'/%3E%3C/g%3E%3C/svg%3E");
   background-repeat: repeat;
 }
-#chatContainer { position: relative; flex: 1; overflow-y: auto; padding: 12px 0 24px; -webkit-overflow-scrolling: touch; }
+#chatContainer { position: relative; flex: 1; overflow-y: auto; padding: 12px 0 24px; -webkit-overflow-scrolling: touch; scroll-padding-top: 46px; }
 #messagesList { position: relative; }
 
 /* Virtual rows: only the visible window is in the DOM */
@@ -212,7 +214,34 @@ body:not(.clean-mode) .show-in-clean-only { display: none !important; }
   z-index: 20; flex-shrink: 0; padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
   background: var(--bg-panel); border-top: 1px solid var(--border-subtle);
   box-shadow: 0 -4px 16px rgba(0,0,0,.18);
+  position: relative;
 }
+.dock-body { max-height: var(--dock-maxh); overflow-y: auto; }
+.dock-handle {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  height: 46px; margin: -6px -4px 2px; cursor: ns-resize; touch-action: none; user-select: none;
+  -webkit-user-select: none;
+}
+.dock-grip {
+  width: 52px; height: 5px; border-radius: 999px; background: var(--text-secondary); opacity: .55;
+}
+.dock-toggle, .dock-mini-play {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 44px; height: 44px; border: 0; border-radius: 12px; cursor: pointer;
+  background: var(--bg-panel-elevated); color: var(--text-primary);
+  font-size: 1.15rem; font-weight: 700; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+}
+.dock-toggle { inset-inline-end: 0; transform: translateY(-50%) rotate(90deg); }
+.dock-toggle:active, .dock-mini-play:active { transform: translateY(-50%) scale(.94); }
+.dock-mini-play { inset-inline-start: 0; background: var(--accent); color: #fff; font-size: .95rem; display: none; }
+body.dock-collapsed .dock-body { display: none; }
+body.dock-collapsed .dock-mini-play { display: flex; }
+body.dock-collapsed .dock-toggle { transform: translateY(-50%) rotate(270deg); }
+body.dock-collapsed .control-dock { padding-top: 4px; }
+body.dock-dragging { cursor: ns-resize; }
+body.dock-dragging * { pointer-events: none !important; }
+body.dock-dragging .dock-handle, body.dock-dragging .dock-handle * { pointer-events: auto !important; }
 .progress-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .progress-text { width: 38px; text-align: center; font-size: .7rem; font-weight: 700; color: var(--text-secondary); }
 .jump-btn { border: 0; background: transparent; color: var(--text-secondary); font-size: .72rem; font-weight: 700; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
@@ -393,7 +422,7 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
   #appShell {
     max-width: none;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 252px;
+    grid-template-columns: minmax(0, 1fr) var(--dock-w);
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas:
       "header dock"
@@ -426,8 +455,24 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
     justify-content: center;
     gap: 10px;
     padding: 12px;
+    padding-inline-start: 50px;
     padding-inline-end: calc(12px + env(safe-area-inset-right));
   }
+  body.dock-anim #appShell { transition: grid-template-columns .22s ease; }
+  .dock-body { max-height: none; overflow: visible; display: flex; flex-direction: column; gap: 10px; }
+  .dock-handle {
+    position: absolute; inset-inline-start: 0; top: 0; bottom: 0;
+    width: 44px; height: auto; margin: 0;
+    flex-direction: column; cursor: ew-resize; gap: 10px;
+  }
+  .dock-grip { width: 5px; height: 52px; }
+  .dock-toggle, .dock-mini-play { position: static; transform: none; width: 36px; }
+  .dock-toggle { height: 64px; transform: rotate(180deg); }
+  .dock-toggle:active, .dock-mini-play:active { transform: scale(.94); }
+  .dock-mini-play { height: 44px; }
+  body.dock-collapsed .dock-toggle { transform: rotate(0deg); }
+  body.dock-collapsed #controlDock { padding-inline-start: 6px; padding-inline-end: 6px; }
+  body.dock-dragging { cursor: ew-resize; }
   .progress-row { margin-bottom: 0; }
   .dock-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .play-btn { grid-column: 1 / -1; width: 100%; min-width: 0; height: 42px; }
