@@ -1306,8 +1306,13 @@ function applyDock() {
   state.dockW = clampDockW(state.dockW);
   document.documentElement.style.setProperty('--dock-w', (state.dockCollapsed ? DOCK_COLLAPSED_W : state.dockW) + 'px');
   document.documentElement.style.setProperty('--dock-h', state.dockH ? state.dockH + 'px' : 'auto');
-  el.dockHandle.setAttribute('aria-orientation', dockIsLandscape() ? 'vertical' : 'horizontal');
-  el.dockHandle.setAttribute('aria-valuenow', String(dockIsLandscape() ? (state.dockCollapsed ? DOCK_COLLAPSED_W : state.dockW) : (state.dockH || 0)));
+  const landscape = dockIsLandscape();
+  const dockNow = landscape ? (state.dockCollapsed ? DOCK_COLLAPSED_W : state.dockW) : (state.dockCollapsed ? 0 : (state.dockH || 0));
+  el.dockHandle.setAttribute('aria-orientation', landscape ? 'vertical' : 'horizontal');
+  el.dockHandle.setAttribute('aria-valuemin', landscape ? String(DOCK_COLLAPSED_W) : '0');
+  el.dockHandle.setAttribute('aria-valuemax', String(landscape ? dockMaxW() : Math.round(window.innerHeight * 0.62)));
+  el.dockHandle.setAttribute('aria-valuenow', String(dockNow));
+  el.dockHandle.setAttribute('aria-valuetext', dockNow + 'px');
   document.body.classList.toggle('dock-collapsed', state.dockCollapsed);
   el.btnDockToggle.setAttribute('aria-label', state.dockCollapsed ? 'فتح القائمة' : 'طي القائمة');
   el.btnDockToggle.setAttribute('aria-expanded', String(!state.dockCollapsed));
