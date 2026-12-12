@@ -568,7 +568,7 @@ async function handleSelectedFiles(fileList) {
 
 function reportMediaMatch(providedCount) {
   let referenced = 0, matched = 0;
-  for (const m of state.messages) {
+  for (const m of (state.baseMessages.length ? state.baseMessages : state.messages)) {
     if (m.type !== 'msg') continue;
     const media = WAParser.detectMediaPlaceholder(m.text);
     if (media && media.fileName) {
