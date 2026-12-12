@@ -21,7 +21,10 @@ const state = {
   avatarDataUrl: '',
   fileName: '',
   isGroup: false,
-  mediaMap: new Map(), // fileName -> object URL (from ZIP)
+  mediaMap: new Map(), // fileName -> Blob | null (null = lazy: ZIP entry or saved store)
+  mediaUrlCache: new Map(),
+  mediaZip: new Map(), // fileName -> { zip, entry }
+  mediaLazy: new Map(), // fileName -> chatId (saved media store)
   mediaObjectUrls: [],
 
   emojiMode: 'native',
@@ -197,15 +200,19 @@ function loadSettings() {
 /* ================= IndexedDB: saved chats on-device =================
    Chats are stored as extracted text (+ media blobs for ZIP imports) so
    reopening one is instant: no re-extraction, no auto-load on boot. */
-const IDB_NAME = 'wa-reader-db', IDB_STORE = 'kv', IDB_KEY = 'lastChat', CHATS_STORE = 'chats';
+const IDB_NAME = 'wa-reader-db', IDB_STORE = 'kv', IDB_KEY = 'lastChat', CHATS_STORE = 'chats', MEDIA_STORE = 'media';
 function idbOpen() {
   return new Promise((resolve, reject) => {
     if (!window.indexedDB) return reject(new Error('no idb'));
-    const req = indexedDB.open(IDB_NAME, 2);
+    const req = indexedDB.open(IDB_NAME, 3);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
       if (!db.objectStoreNames.contains(CHATS_STORE)) db.createObjectStore(CHATS_STORE, { keyPath: 'id', autoIncrement: true });
+      if (!db.objectStoreNames.contains(MEDIA_STORE)) {
+        const ms = db.createObjectStore(MEDIA_STORE, { keyPath: ['chatId', 'name'] });
+        ms.createIndex('chatId', 'chatId');
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -228,12 +235,34 @@ async function chatsAll() {
 async function chatPut(entry) {
   try { return await idbTx(CHATS_STORE, 'readwrite', s => s.put(entry)); } catch (e) { return null; }
 }
+async function mediaDeleteForChat(chatId) {
+  try {
+    const db = await idbOpen();
+    await new Promise((resolve) => {
+      const tx = db.transaction(MEDIA_STORE, 'readwrite');
+      const idx = tx.objectStore(MEDIA_STORE).index('chatId');
+      const req = idx.openKeyCursor(IDBKeyRange.only(chatId));
+      req.onsuccess = () => {
+        const cur = req.result;
+        if (cur) { tx.objectStore(MEDIA_STORE).delete(cur.primaryKey); cur.continue(); }
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); resolve(); };
+    });
+  } catch (e) { /* ignore */ }
+}
+async function mediaGet(chatId, name) {
+  try { return (await idbTx(MEDIA_STORE, 'readonly', s => s.get([chatId, name]))) || null; }
+  catch (e) { return null; }
+}
 async function chatDelete(id) {
   try { await idbTx(CHATS_STORE, 'readwrite', s => s.delete(id)); } catch (e) { /* ignore */ }
+  await mediaDeleteForChat(id);
 }
 async function chatsClear() {
   try {
     await idbTx(CHATS_STORE, 'readwrite', s => s.clear());
+    try { await idbTx(MEDIA_STORE, 'readwrite', s => s.clear()); } catch (e) {}
     await idbTx(IDB_STORE, 'readwrite', s => s.delete(IDB_KEY));
   } catch (e) { /* ignore */ }
 }
@@ -241,19 +270,46 @@ async function legacyGet() {
   try { return (await idbTx(IDB_STORE, 'readonly', s => s.get(IDB_KEY))) || null; } catch (e) { return null; }
 }
 
-const MEDIA_STORE_CAP = 100 * 1024 * 1024;
+const MEDIA_STORE_CAP = 100 * 1024 * 1024; // legacy migration only
+async function mediaStoreCap() {
+  try {
+    if (navigator.storage && navigator.storage.estimate) {
+      const est = await navigator.storage.estimate();
+      if (est && est.quota) return Math.min(2 * 1024 * 1024 * 1024, Math.floor(est.quota * 0.75));
+    }
+  } catch (e) { /* fall through */ }
+  return 500 * 1024 * 1024;
+}
 async function saveChatEntry({ text, media, fileName }) {
   const msgCount = (state.baseMessages.length ? state.baseMessages : state.messages).filter(m => m.type === 'msg').length;
-  let mediaToStore = media || [];
-  let mediaDropped = false;
-  const totalBytes = mediaToStore.reduce((sum, m) => sum + (m.blob ? m.blob.size : 0), 0);
-  if (totalBytes > MEDIA_STORE_CAP) { mediaToStore = []; mediaDropped = true; }
+  const allMedia = media || [];
+  const priority = new Set();
+  for (const m of state.messages) {
+    if (m.type !== 'msg') continue;
+    const ph = WAParser.detectMediaPlaceholder(m.text);
+    if (ph && ph.fileName) priority.add(ph.fileName);
+    if (m.approxMediaName) priority.add(m.approxMediaName);
+  }
+  const ordered = allMedia.slice().sort((a, b) =>
+    (priority.has(b.name) ? 1 : 0) - (priority.has(a.name) ? 1 : 0));
+  const cap = await mediaStoreCap();
+  const toStore = [];
+  let bytes = 0;
+  for (const m of ordered) {
+    const size = m.size != null ? m.size : (m.blob ? m.blob.size : 0);
+    if (bytes + size > cap && toStore.length) continue;
+    toStore.push(m); bytes += size;
+  }
   const entry = {
     name: state.customDisplayName || fileName || 'محادثة واتساب',
     fileName: fileName || '',
     text,
-    media: mediaToStore,
-    mediaDropped,
+    mediaMeta: toStore.map(m => ({ name: m.name, lastModified: m.lastModified || null, path: m.path || m.name,
+      size: m.size != null ? m.size : (m.blob ? m.blob.size : 0) })),
+    mediaCount: allMedia.length,
+    mediaStoredCount: toStore.length,
+    mediaBytes: bytes,
+    mediaDropped: toStore.length < allMedia.length,
     msgCount,
     isGroup: state.isGroup,
     meSender: state.meSender, otherSender: state.otherSender,
@@ -265,8 +321,44 @@ async function saveChatEntry({ text, media, fileName }) {
   const id = await chatPut(entry);
   if (id != null) entry.id = id;
   state.currentChatId = entry.id != null ? entry.id : null;
+  if (entry.id != null && toStore.length) {
+    (async () => {
+      await mediaDeleteForChat(entry.id);
+      let done = 0, failed = false;
+      for (let i = 0; i < toStore.length && !failed; i += 50) {
+        const batch = toStore.slice(i, i + 50);
+        const rows = [];
+        for (const m of batch) {
+          let blob = m.blob || null;
+          if (!blob && m.zipEntry) {
+            try { blob = await m.zipEntry.zip.files[m.zipEntry.entry].async('blob'); } catch (e) { blob = null; }
+          }
+          if (blob) rows.push({ chatId: entry.id, name: m.name, blob,
+            lastModified: m.lastModified || null, path: m.path || m.name });
+        }
+        try {
+          const db = await idbOpen();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(MEDIA_STORE, 'readwrite');
+            const store = tx.objectStore(MEDIA_STORE);
+            rows.forEach(r => store.put(r));
+            tx.oncomplete = () => { db.close(); resolve(); };
+            tx.onerror = () => { db.close(); reject(tx.error); };
+          });
+        } catch (e) { failed = true; }
+        done += batch.length;
+        if (toStore.length > 200 && (done % 500 < 50 || done === toStore.length)) {
+          showToast('جاري حفظ الوسائط على الجهاز (' + done.toLocaleString('ar-EG') + '/' +
+            toStore.length.toLocaleString('ar-EG') + ')...', 2600);
+        }
+      }
+      if (failed) showToast('مساحة الجهاز مكفّتش لحفظ كل الوسائط — المحادثة محفوظة والوسائط جزئيًا ⚠️', 4600);
+      else if (entry.mediaDropped) showToast('اتحفظت ' + toStore.length.toLocaleString('ar-EG') + ' من ' +
+        allMedia.length.toLocaleString('ar-EG') + ' وسائط (حد مساحة الجهاز) ⚠️', 4600);
+      else if (toStore.length > 200) showToast('اتحفظت كل الوسائط على الجهاز ✅', 3000);
+    })();
+  }
   state.savedChats = await chatsAll();
-  // Keep at most 30 saved chats
   while (state.savedChats.length > 30) {
     const oldest = state.savedChats[state.savedChats.length - 1];
     await chatDelete(oldest.id);
@@ -280,10 +372,10 @@ async function openSavedChat(entry) {
   clearMediaMap();
   (entry.media || []).forEach(m => {
     if (!m.blob) return;
-    const url = URL.createObjectURL(m.blob);
-    state.mediaMap.set(m.name, url);
-    state.mediaObjectUrls.push(url);
-    if (m.lastModified || m.path) state.mediaMeta.set(m.name, { lastModified: m.lastModified || null, path: m.path || m.name });
+    registerMedia(m.name, { blob: m.blob, lastModified: m.lastModified, path: m.path });
+  });
+  (entry.mediaMeta || []).forEach(m => {
+    registerMedia(m.name, { lazyChatId: entry.id, lastModified: m.lastModified, path: m.path });
   });
   const ok = loadChatData(entry.text, { fileName: entry.fileName || '', restored: true, chatId: entry.id });
   if (!ok) return;
@@ -309,7 +401,7 @@ function renderSavedList() {
     const item = document.createElement('div');
     item.className = 'saved-item';
     const initial = entry.isGroup ? '👥' : ((entry.name || 'م').replace(/^~\s*/, '').charAt(0) || 'م');
-    const mediaNote = entry.media && entry.media.length ? ' • 📎 وسائط' : (entry.mediaDropped ? ' • بدون وسائط محفوظة' : '');
+    const mediaNote = (entry.media && entry.media.length) || (entry.mediaMeta && entry.mediaMeta.length) ? ' • 📎 وسائط' : (entry.mediaDropped ? ' • بدون وسائط محفوظة' : '');
     item.innerHTML =
       '<div class="saved-avatar" style="background:' + AVATAR_COLORS[hashCode(entry.name || '') % AVATAR_COLORS.length] + '">' + escapeHtml(initial) + '</div>' +
       '<div class="saved-texts"><p class="saved-name">' + escapeHtml(entry.name || 'محادثة واتساب') + '</p>' +
@@ -362,17 +454,25 @@ async function migrateLegacyChat() {
       const parsed = WAParser.parseWhatsAppText(text);
       const msgCount = parsed.messages.filter(m => m.type === 'msg').length;
       if (msgCount > 0) {
-        let mediaToStore = media || [];
-        let mediaDropped = false;
-        if (mediaToStore.reduce((s, m) => s + (m.blob ? m.blob.size : 0), 0) > MEDIA_STORE_CAP) { mediaToStore = []; mediaDropped = true; }
-        await chatPut({
+        const mediaToStore = media || [];
+        const legacyEntryId = await chatPut({
           name: legacy.displayName || legacy.fileName || 'محادثة واتساب',
-          fileName: legacy.fileName || '', text, media: mediaToStore, mediaDropped,
+          fileName: legacy.fileName || '', text,
+          mediaMeta: mediaToStore.map(m => ({ name: m.name, lastModified: m.lastModified || null, path: m.path || m.name, size: m.size || 0 })),
+          mediaCount: mediaToStore.length, mediaStoredCount: mediaToStore.length,
+          mediaDropped: false,
           msgCount, isGroup: parsed.senders.length > 2,
           meSender: legacy.meSender || '', otherSender: legacy.otherSender || '',
           displayName: legacy.displayName || '', statusText: legacy.statusText || '',
           savedAt: legacy.savedAt || Date.now(), lastOpenedAt: legacy.savedAt || Date.now()
         });
+        if (legacyEntryId != null) {
+          for (const m of mediaToStore) {
+            let blob = m.blob || null;
+            if (!blob && m.zipEntry) { try { blob = await m.zipEntry.zip.files[m.zipEntry.entry].async('blob'); } catch (e) {} }
+            if (blob) await idbTx(MEDIA_STORE, 'readwrite', s => s.put({ chatId: legacyEntryId, name: m.name, blob, lastModified: m.lastModified || null, path: m.path || m.name }));
+          }
+        }
       }
     }
     await idbTx(IDB_STORE, 'readwrite', s => s.delete(IDB_KEY));
@@ -451,24 +551,18 @@ async function extractFromZip(file) {
   setFileProgress(true, 'جاري استخراج المحادثة والوسائط...', 45);
   const text = await zip.files[chatName].async('string');
 
-  // Load media into object URLs keyed by basename (and keep blobs for saving)
+  // Register media lazily: decompress each file only when it is shown
   clearMediaMap();
   const mediaNames = names.filter(n => /\.(jpe?g|png|gif|webp|mp4|mov|3gp|opus|ogg|mp3|m4a|aac)$/i.test(n));
   const media = [];
-  let done = 0;
   for (const n of mediaNames) {
-    const blob = await zip.files[n].async('blob');
-    const url = URL.createObjectURL(blob);
     const base = n.split('/').pop();
-    state.mediaMap.set(base, url);
-    state.mediaObjectUrls.push(url);
     const zd = zip.files[n].date;
     const zipDate = zd ? new Date(zd.getUTCFullYear(), zd.getUTCMonth(), zd.getUTCDate(),
       zd.getUTCHours(), zd.getUTCMinutes(), zd.getUTCSeconds()).getTime() : null;
-    state.mediaMeta.set(base, { lastModified: zipDate, path: n });
-    media.push({ name: base, blob, lastModified: zipDate, path: n });
-    done++;
-    setFileProgress(true, 'جاري تجهيز الوسائط (' + done + '/' + mediaNames.length + ')...', 45 + (done / Math.max(1, mediaNames.length)) * 50);
+    const size = (zip.files[n]._data && zip.files[n]._data.uncompressedSize) || 0;
+    registerMedia(base, { zipEntry: { zip, entry: n }, lastModified: zipDate, path: n });
+    media.push({ name: base, zipEntry: { zip, entry: n }, size, lastModified: zipDate, path: n });
   }
   setFileProgress(true, 'اكتمل الاستخراج ✅', 100);
   return { text, media };
@@ -490,7 +584,56 @@ function clearMediaMap() {
   state.mediaObjectUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
   state.mediaObjectUrls = [];
   state.mediaMap = new Map();
+  state.mediaUrlCache = new Map();
+  state.mediaZip = new Map();
+  state.mediaLazy = new Map();
   state.mediaMeta = new Map();
+}
+function registerMedia(name, info) {
+  if (!name) return;
+  state.mediaMap.set(name, info.blob || null);
+  if (info.zipEntry) state.mediaZip.set(name, info.zipEntry);
+  if (info.lazyChatId != null) state.mediaLazy.set(name, info.lazyChatId);
+  if (info.lastModified || info.path) {
+    state.mediaMeta.set(name, { lastModified: info.lastModified || null, path: info.path || name });
+  }
+}
+function getMediaUrl(name) {
+  if (!name) return null;
+  if (state.mediaUrlCache.has(name)) return state.mediaUrlCache.get(name);
+  const blob = state.mediaMap.get(name);
+  if (blob) {
+    const url = URL.createObjectURL(blob);
+    state.mediaUrlCache.set(name, url);
+    state.mediaObjectUrls.push(url);
+    return url;
+  }
+  if (state.mediaZip.has(name) || state.mediaLazy.has(name)) loadMediaBlob(name);
+  return null;
+}
+const mediaLoading = new Set();
+async function loadMediaBlob(name) {
+  if (mediaLoading.has(name) || state.mediaMap.get(name)) return;
+  mediaLoading.add(name);
+  try {
+    let blob = null;
+    const ze = state.mediaZip.get(name);
+    if (ze) blob = await ze.zip.files[ze.entry].async('blob');
+    else if (state.mediaLazy.has(name)) {
+      const row = await mediaGet(state.mediaLazy.get(name), name);
+      blob = row && row.blob;
+    }
+    if (!blob) return;
+    state.mediaMap.set(name, blob);
+    const url = getMediaUrl(name);
+    document.querySelectorAll('[data-media-name]').forEach(node => {
+      if (node.getAttribute('data-media-name') === name && !node.getAttribute('src')) {
+        node.setAttribute('src', url);
+      }
+    });
+    scheduleMediaRelayout();
+  } catch (e) { /* keep placeholder */ }
+  finally { mediaLoading.delete(name); }
 }
 
 const MEDIA_EXT_RE = /\.(jpe?g|png|gif|webp|mp4|mov|3gp|opus|ogg|mp3|m4a|aac)$/i;
@@ -517,7 +660,8 @@ async function handleSelectedFiles(fileList) {
     if (zips.length && !txts.length) {
       const fromZip = await extractFromZip(zips[0]);
       text = fromZip.text; chatFileName = zips[0].name;
-      fromZip.media.forEach(m => mediaByName.set(m.name, { blob: m.blob, lastModified: m.lastModified || null, path: m.path || m.name }));
+      fromZip.media.forEach(m => mediaByName.set(m.name, { blob: m.blob || null, zipEntry: m.zipEntry,
+        size: m.size || 0, lastModified: m.lastModified || null, path: m.path || m.name }));
     } else {
       const chatFile = txts.find(f => /^_chat\.txt$/i.test(f.name))
         || txts.filter(f => /chat|محادثة/i.test(f.name)).sort((a, b) => b.size - a.size)[0]
@@ -534,8 +678,8 @@ async function handleSelectedFiles(fileList) {
     for (const f of mediaFiles) {
       const base = f.name.split('/').pop();
       const prev = mediaByName.get(base);
-      if (!prev || f.size > prev.blob.size) {
-        mediaByName.set(base, { blob: f, lastModified: f.lastModified || null, path: f.webkitRelativePath || f.name });
+      if (!prev || f.size > (prev.size || 0)) {
+        mediaByName.set(base, { blob: f, size: f.size, lastModified: f.lastModified || null, path: f.webkitRelativePath || f.name });
       }
       done++;
       if (done % 40 === 0) {
@@ -545,13 +689,10 @@ async function handleSelectedFiles(fileList) {
     }
     const media = [];
     for (const [name, info] of mediaByName) {
-      if (!state.mediaMap.has(name)) {
-        const url = URL.createObjectURL(info.blob);
-        state.mediaMap.set(name, url);
-        state.mediaObjectUrls.push(url);
-      }
-      state.mediaMeta.set(name, { lastModified: info.lastModified, path: info.path });
-      media.push({ name, blob: info.blob, lastModified: info.lastModified, path: info.path });
+      registerMedia(name, { blob: info.blob, zipEntry: info.zipEntry,
+        lastModified: info.lastModified, path: info.path });
+      media.push({ name, blob: info.blob, zipEntry: info.zipEntry,
+        size: info.size, lastModified: info.lastModified, path: info.path });
     }
     setFileProgress(true, 'اكتمل التجهيز ✅', 100);
     setTimeout(() => setFileProgress(false), 350);
@@ -969,20 +1110,22 @@ function buildMsgBody(m, highlight) {
   } else if (media) {
     const approxName = !media.fileName && m.approxMediaName ? m.approxMediaName : null;
     const effKind = approxName ? m.approxMediaKind : media.kind;
-    const url = media.fileName ? state.mediaMap.get(media.fileName)
-      : approxName ? state.mediaMap.get(approxName) : null;
-    if (url && effKind === 'image') {
-      bodyDiv.innerHTML = '<img class="media-img" src="' + url + '" alt="' + escapeHtml(media.fileName || approxName) + '" loading="lazy" />';
-    } else if (url && effKind === 'sticker') {
-      bodyDiv.innerHTML = '<img class="media-img" src="' + url + '" alt="ملصق" loading="lazy" style="max-width:160px" />';
-    } else if (url && effKind === 'video') {
-      bodyDiv.innerHTML = '<video class="media-video" src="' + url + '" controls preload="metadata"></video>';
-    } else if (url && effKind === 'audio') {
-      bodyDiv.innerHTML = '<audio class="media-audio" src="' + url + '" controls preload="metadata"></audio>';
+    const effName = media.fileName || approxName;
+    const hasMedia = !!(effName && state.mediaMap.has(effName));
+    const url = hasMedia ? getMediaUrl(effName) : null;
+    const srcAttr = url ? ' src="' + url + '"' : ' data-media-name="' + escapeHtml(effName || '') + '"';
+    if (hasMedia && effKind === 'image') {
+      bodyDiv.innerHTML = '<img class="media-img"' + srcAttr + ' alt="' + escapeHtml(effName) + '" loading="lazy" />';
+    } else if (hasMedia && effKind === 'sticker') {
+      bodyDiv.innerHTML = '<img class="media-img"' + srcAttr + ' alt="ملصق" loading="lazy" style="max-width:160px" />';
+    } else if (hasMedia && effKind === 'video') {
+      bodyDiv.innerHTML = '<video class="media-video"' + srcAttr + ' controls preload="metadata"></video>';
+    } else if (hasMedia && effKind === 'audio') {
+      bodyDiv.innerHTML = '<audio class="media-audio"' + srcAttr + ' controls preload="metadata"></audio>';
     } else {
       bodyDiv.innerHTML = '<span class="media-chip"><span>' + media.icon + '</span><span>' + escapeHtml(media.label) + '</span></span>';
     }
-    if (url && approxName) {
+    if (hasMedia && approxName) {
       const note = document.createElement('div');
       note.className = 'approx-media-note';
       note.textContent = '📎 مطابقة تقريبية بالتاريخ: ' + approxName;
@@ -994,7 +1137,7 @@ function buildMsgBody(m, highlight) {
       note.textContent = m.syntheticSource === 'file' ? '🕐 أُضيفت بتوقيت الملف' : '🕐 أُضيفت بتاريخ اسم الملف';
       bodyDiv.appendChild(note);
     }
-    if (url) {
+    if (hasMedia) {
       bodyDiv.querySelectorAll('img, video').forEach(node => {
         if (node.tagName === 'IMG' && node.complete && node.naturalHeight) return;
         node.addEventListener('load', scheduleMediaRelayout, { once: true });

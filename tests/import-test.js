@@ -12,7 +12,7 @@ t('alt buttons styled 48px', css.includes('.import-alt-btn') && css.includes('mi
 t('multi handler exists', js.includes('async function handleSelectedFiles'));
 t('media ext includes gif', js.includes('gif|webp'));
 t('chat txt preference _chat', js.includes('_chat\\.txt'));
-t('dedupe by basename largest', js.includes('f.size > prev.blob.size'));
+t('dedupe by basename largest', js.includes('f.size > (prev.size || 0)'));
 t('approx matcher exists', js.includes('function matchOmittedMedia'));
 t('approx date pattern', js.includes('WA(\\d+)'));
 t('approx note rendered', js.includes('مطابقة تقريبية بالتاريخ'));
@@ -26,5 +26,8 @@ t('timed note', js.includes('أُضيفت بتوقيت الملف'));
 t('media meta persisted', js.includes('lastModified: info.lastModified'));
 t('zip wall-time rebuild', js.includes('zd.getUTCFullYear()'));
 t('unknown media not mine', js.includes("state.otherSender !== state.meSender"));
+t('lazy media urls', js.includes('function getMediaUrl') && js.includes('data-media-name'));
+t('lazy zip entries', js.includes('Register media lazily'));
+t('batched media store', js.includes("MEDIA_STORE = 'media'") && js.includes('mediaStoreCap'));
 console.log(`import-test: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
