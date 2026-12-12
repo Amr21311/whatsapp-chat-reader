@@ -864,6 +864,13 @@ input[type="range"]::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
             </div>
             <input id="toggleAutoOpen" type="checkbox" />
           </div>
+          <div class="toggle-row">
+            <div>
+              <p class="t-title">إدخال الوسائط غير المرتبطة في توقيتها</p>
+              <p class="t-sub">الصور والـ GIF اللي مش مذكورة في نص المحادثة تتحط في مكانها الزمني بتوقيت الملف، مع ملحوظة إنها مضافة</p>
+            </div>
+            <input id="toggleTimedMedia" type="checkbox" checked />
+          </div>
           <button id="btnClearSaved" class="danger-btn" style="width:100%">🗑️ مسح كل المحادثات المحفوظة على الجهاز</button>
         </div>
       </div>
@@ -941,6 +948,10 @@ const state = {
   dockH: null,
   dockCollapsed: false,
   approxMediaCount: 0,
+  insertTimedMedia: true,
+  mediaMeta: new Map(),
+  baseMessages: [],
+  timedMediaCount: 0,
 
   // search
   searchMatches: [],
@@ -988,7 +999,7 @@ const el = {
   statsBox: $('statsBox'),
   toggleAutoResume: $('toggleAutoResume'), fontSizeSlider: $('fontSizeSlider'), fontSizeLabel: $('fontSizeLabel'),
   btnImportNewFromSettings: $('btnImportNewFromSettings'), btnClearSaved: $('btnClearSaved'),
-  savedSection: $('savedSection'), savedList: $('savedList'), toggleAutoOpen: $('toggleAutoOpen'),
+  savedSection: $('savedSection'), savedList: $('savedList'), toggleAutoOpen: $('toggleAutoOpen'), toggleTimedMedia: $('toggleTimedMedia'),
   btnInstallSettings: $('btnInstallSettings'),
   btnPlayPause: $('btnPlayPause'), playIcon: $('playIcon'), playLabel: $('playLabel'),
   controlDock: $('controlDock'), dockHandle: $('dockHandle'), btnDockToggle: $('btnDockToggle'), btnPlayPauseMini: $('btnPlayPauseMini'),
@@ -1055,7 +1066,7 @@ function saveSettings() {
       showNamesMode: state.showNamesMode, autoResumeOnTouch: state.autoResumeOnTouch, autoOpenLast: state.autoOpenLast,
       speedPxPerSec: state.speedPxPerSec, scrollMode: state.scrollMode,
       stepDelayMs: state.stepDelayMs, fontPx: Number(el.fontSizeSlider.value),
-      dockW: state.dockW, dockH: state.dockH, dockCollapsed: state.dockCollapsed
+      dockW: state.dockW, dockH: state.dockH, dockCollapsed: state.dockCollapsed, insertTimedMedia: state.insertTimedMedia
     }));
   } catch (e) { /* private mode */ }
 }
@@ -1070,6 +1081,7 @@ function loadSettings() {
     if (s.showNamesMode) { state.showNamesMode = s.showNamesMode; el.selectShowNames.value = s.showNamesMode; }
     if (typeof s.autoResumeOnTouch === 'boolean') { state.autoResumeOnTouch = s.autoResumeOnTouch; el.toggleAutoResume.checked = s.autoResumeOnTouch; }
     if (typeof s.autoOpenLast === 'boolean') { state.autoOpenLast = s.autoOpenLast; el.toggleAutoOpen.checked = s.autoOpenLast; }
+    if (typeof s.insertTimedMedia === 'boolean') { state.insertTimedMedia = s.insertTimedMedia; el.toggleTimedMedia.checked = s.insertTimedMedia; }
     if (s.speedPxPerSec) { state.speedPxPerSec = s.speedPxPerSec; el.speedSlider.value = s.speedPxPerSec; el.speedValueLabel.textContent = s.speedPxPerSec + ' px/s'; }
     if (s.stepDelayMs) { state.stepDelayMs = s.stepDelayMs; el.stepDelaySlider.value = s.stepDelayMs; el.stepDelayLabel.textContent = (s.stepDelayMs / 1000).toFixed(1).replace(/\.0$/, '') + ' ث'; }
     if (s.scrollMode) setScrollMode(s.scrollMode, false);
@@ -1130,7 +1142,7 @@ async function legacyGet() {
 
 const MEDIA_STORE_CAP = 100 * 1024 * 1024;
 async function saveChatEntry({ text, media, fileName }) {
-  const msgCount = state.messages.filter(m => m.type === 'msg').length;
+  const msgCount = (state.baseMessages.length ? state.baseMessages : state.messages).filter(m => m.type === 'msg').length;
   let mediaToStore = media || [];
   let mediaDropped = false;
   const totalBytes = mediaToStore.reduce((sum, m) => sum + (m.blob ? m.blob.size : 0), 0);
@@ -1170,6 +1182,7 @@ async function openSavedChat(entry) {
     const url = URL.createObjectURL(m.blob);
     state.mediaMap.set(m.name, url);
     state.mediaObjectUrls.push(url);
+    if (m.lastModified || m.path) state.mediaMeta.set(m.name, { lastModified: m.lastModified || null, path: m.path || m.name });
   });
   const ok = loadChatData(entry.text, { fileName: entry.fileName || '', restored: true, chatId: entry.id });
   if (!ok) return;
@@ -1348,7 +1361,9 @@ async function extractFromZip(file) {
     const base = n.split('/').pop();
     state.mediaMap.set(base, url);
     state.mediaObjectUrls.push(url);
-    media.push({ name: base, blob });
+    const zipDate = zip.files[n].date ? zip.files[n].date.getTime() : null;
+    state.mediaMeta.set(base, { lastModified: zipDate, path: n });
+    media.push({ name: base, blob, lastModified: zipDate, path: n });
     done++;
     setFileProgress(true, 'جاري تجهيز الوسائط (' + done + '/' + mediaNames.length + ')...', 45 + (done / Math.max(1, mediaNames.length)) * 50);
   }
@@ -1372,6 +1387,7 @@ function clearMediaMap() {
   state.mediaObjectUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
   state.mediaObjectUrls = [];
   state.mediaMap = new Map();
+  state.mediaMeta = new Map();
 }
 
 const MEDIA_EXT_RE = /\.(jpe?g|png|gif|webp|mp4|mov|3gp|opus|ogg|mp3|m4a|aac)$/i;
@@ -1398,7 +1414,7 @@ async function handleSelectedFiles(fileList) {
     if (zips.length && !txts.length) {
       const fromZip = await extractFromZip(zips[0]);
       text = fromZip.text; chatFileName = zips[0].name;
-      fromZip.media.forEach(m => mediaByName.set(m.name, m.blob));
+      fromZip.media.forEach(m => mediaByName.set(m.name, { blob: m.blob, lastModified: m.lastModified || null, path: m.path || m.name }));
     } else {
       const chatFile = txts.find(f => /^_chat\.txt$/i.test(f.name))
         || txts.filter(f => /chat|محادثة/i.test(f.name)).sort((a, b) => b.size - a.size)[0]
@@ -1415,7 +1431,9 @@ async function handleSelectedFiles(fileList) {
     for (const f of mediaFiles) {
       const base = f.name.split('/').pop();
       const prev = mediaByName.get(base);
-      if (!prev || f.size > prev.size) mediaByName.set(base, f);
+      if (!prev || f.size > prev.blob.size) {
+        mediaByName.set(base, { blob: f, lastModified: f.lastModified || null, path: f.webkitRelativePath || f.name });
+      }
       done++;
       if (done % 40 === 0) {
         setFileProgress(true, 'جاري تجهيز الوسائط (' + done + '/' + mediaFiles.length + ')...', 20 + (done / mediaFiles.length) * 65);
@@ -1423,13 +1441,14 @@ async function handleSelectedFiles(fileList) {
       }
     }
     const media = [];
-    for (const [name, blob] of mediaByName) {
+    for (const [name, info] of mediaByName) {
       if (!state.mediaMap.has(name)) {
-        const url = URL.createObjectURL(blob);
+        const url = URL.createObjectURL(info.blob);
         state.mediaMap.set(name, url);
         state.mediaObjectUrls.push(url);
       }
-      media.push({ name, blob });
+      state.mediaMeta.set(name, { lastModified: info.lastModified, path: info.path });
+      media.push({ name, blob: info.blob, lastModified: info.lastModified, path: info.path });
     }
     setFileProgress(true, 'اكتمل التجهيز ✅', 100);
     setTimeout(() => setFileProgress(false), 350);
@@ -1458,6 +1477,7 @@ function reportMediaMatch(providedCount) {
   const parts = [];
   if (matched) parts.push('اتربطت ' + matched.toLocaleString('ar-EG') + ' وسائط في أماكنها');
   if (approx) parts.push(approx.toLocaleString('ar-EG') + ' بمطابقة تقريبية بالتاريخ');
+  if (state.timedMediaCount) parts.push(state.timedMediaCount.toLocaleString('ar-EG') + ' اتحطت في توقيتها');
   if (referenced > matched) parts.push('ناقص ' + (referenced - matched).toLocaleString('ar-EG') + ' ملف وسائط مش موجود في الاختيار');
   if (!parts.length && providedCount) parts.push('الوسائط المختارة مش مذكورة في نص المحادثة');
   if (parts.length) setTimeout(() => showToast('📎 ' + parts.join(' • '), 4600), 600);
@@ -1526,6 +1546,90 @@ function matchOmittedMedia(messages) {
   }
 }
 
+/* Insert unreferenced media at its own timestamp. The file name only
+   carries a date; the precise time comes from the file's lastModified
+   (original send/receive time when copied untouched). If that looks
+   unreliable vs the name date, fall back to end of the name day. */
+function parseMsgEpoch(m, mdy) {
+  const d = String(m.date || '').match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);
+  const t = String(m.time || '').match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(ص|م|AM|PM)?/i);
+  if (!d || !t) return null;
+  let y = Number(d[3]); if (y < 100) y += 2000;
+  const day = mdy ? Number(d[2]) : Number(d[1]);
+  const mon = mdy ? Number(d[1]) : Number(d[2]);
+  let h = Number(t[1]);
+  const mer = (t[4] || '').toUpperCase();
+  if ((mer === 'م' || mer === 'PM') && h < 12) h += 12;
+  if ((mer === 'ص' || mer === 'AM') && h === 12) h = 0;
+  return new Date(y, mon - 1, day, h, Number(t[2]), Number(t[3] || 0)).getTime();
+}
+function fmtChatDateTime(ts) {
+  const dt = new Date(ts);
+  const pad = n => String(n).padStart(2, '0');
+  let h = dt.getHours();
+  const mer = h >= 12 ? 'م' : 'ص';
+  h = h % 12; if (h === 0) h = 12;
+  return {
+    date: pad(dt.getDate()) + '/' + pad(dt.getMonth() + 1) + '/' + dt.getFullYear(),
+    time: h + ':' + pad(dt.getMinutes()) + ' ' + mer
+  };
+}
+function insertTimedMedia(baseMessages) {
+  state.timedMediaCount = 0;
+  if (!state.insertTimedMedia || !state.mediaMap.size) return baseMessages.slice();
+  const used = new Set();
+  let sawDMY = false, sawMDY = false;
+  for (const m of baseMessages) {
+    if (m.type !== 'msg') continue;
+    const p = String(m.date || '').match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);
+    if (p) { if (Number(p[1]) > 12) sawDMY = true; if (Number(p[2]) > 12) sawMDY = true; }
+    const media = WAParser.detectMediaPlaceholder(m.text);
+    if (media && media.fileName) used.add(media.fileName);
+    if (m.approxMediaName) used.add(m.approxMediaName);
+  }
+  const mdy = sawMDY && !sawDMY;
+  const now = Date.now();
+  const synthetic = [];
+  for (const name of state.mediaMap.keys()) {
+    if (used.has(name) || !MEDIA_EXT_RE.test(name)) continue;
+    const meta = state.mediaMeta.get(name);
+    if (!meta || (!meta.lastModified && !meta.path)) continue;
+    const nm = name.match(/^(?:IMG|VID|PTT|AUD|STK)-(\d{4})(\d{2})(\d{2})-WA(\d+)\./i);
+    const nameDay = nm ? new Date(Number(nm[1]), Number(nm[2]) - 1, Number(nm[3]), 12).getTime() : null;
+    const mtime = meta.lastModified || null;
+    const plausible = mtime && mtime > 1230768000000 && mtime < now + 86400000;
+    const closeToName = !nameDay || Math.abs(mtime - nameDay) <= 2.5 * 86400000;
+    let ts = null, source = null;
+    if (plausible && closeToName) { ts = mtime; source = 'file'; }
+    else if (nameDay) { ts = nameDay + 11.9833 * 3600000 + (Number(nm[4]) % 50) * 1000; source = 'date'; }
+    else if (plausible) { ts = mtime; source = 'file'; }
+    if (!ts) continue;
+    const isSent = /(^|\/)Sent(\/|$)/i.test(meta.path || '');
+    const sender = isSent ? state.meSender : (!state.isGroup ? state.otherSender : 'وسائط');
+    const fmt = fmtChatDateTime(ts);
+    synthetic.push({
+      type: 'msg', date: fmt.date, time: fmt.time, sender,
+      text: name + ' (file attached)',
+      syntheticMedia: true, syntheticSource: source, epoch: ts
+    });
+  }
+  if (!synthetic.length) return baseMessages.slice();
+  synthetic.sort((a, b) => a.epoch - b.epoch);
+  state.timedMediaCount = synthetic.length;
+  const merged = [];
+  let si = 0, lastEpoch = -Infinity;
+  for (const m of baseMessages) {
+    const ep = m.type === 'msg' ? parseMsgEpoch(m, mdy) : null;
+    if (ep != null) lastEpoch = ep;
+    while (si < synthetic.length && synthetic[si].epoch < (ep != null ? ep : lastEpoch)) {
+      merged.push(synthetic[si++]);
+    }
+    merged.push(m);
+  }
+  while (si < synthetic.length) merged.push(synthetic[si++]);
+  return merged;
+}
+
 async function handleSelectedFile(file, opts = {}) {
   if (!file) return;
   const nameLower = (file.name || '').toLowerCase();
@@ -1564,6 +1668,7 @@ function loadChatData(rawText, opts = {}) {
   stopAutoScroll();
   matchOmittedMedia(parsed.messages);
   state.currentChatId = opts.chatId != null ? opts.chatId : null;
+  state.baseMessages = parsed.messages;
   state.messages = parsed.messages;
   state.senders = parsed.senders;
   state.senderCounts = parsed.senderCounts;
@@ -1593,6 +1698,7 @@ function loadChatData(rawText, opts = {}) {
   el.inputDisplayName.value = state.customDisplayName;
   el.inputStatusText.value = state.statusText;
 
+  state.messages = insertTimedMedia(state.baseMessages);
   populateSenderSelects();
   updateHeaderUI();
   updateStatsUI();
@@ -1775,6 +1881,12 @@ function buildMsgBody(m, highlight) {
       const note = document.createElement('div');
       note.className = 'approx-media-note';
       note.textContent = '📎 مطابقة تقريبية بالتاريخ: ' + approxName;
+      bodyDiv.appendChild(note);
+    }
+    if (m.syntheticMedia) {
+      const note = document.createElement('div');
+      note.className = 'approx-media-note';
+      note.textContent = m.syntheticSource === 'file' ? '🕐 أُضيفت بتوقيت الملف' : '🕐 أُضيفت بتاريخ اسم الملف';
       bodyDiv.appendChild(note);
     }
     if (url) {
@@ -2632,6 +2744,20 @@ el.btnClearSaved.addEventListener('click', async () => {
   showToast('تم مسح كل المحادثات المحفوظة من الجهاز 🗑️');
 });
 el.toggleAutoOpen.addEventListener('change', (e) => { state.autoOpenLast = e.target.checked; saveSettings(); });
+el.toggleTimedMedia.addEventListener('change', (e) => {
+  state.insertTimedMedia = e.target.checked;
+  saveSettings();
+  if (state.baseMessages.length) {
+    const maxScroll = el.chatContainer.scrollHeight - el.chatContainer.clientHeight;
+    const ratio = maxScroll > 0 ? el.chatContainer.scrollTop / maxScroll : 0;
+    state.messages = insertTimedMedia(state.baseMessages);
+    renderMessages(el.searchInput.value || '');
+    const newMax = el.chatContainer.scrollHeight - el.chatContainer.clientHeight;
+    el.chatContainer.scrollTop = Math.max(0, ratio * newMax);
+    renderWindow();
+  }
+  showToast(state.insertTimedMedia ? 'الوسائط غير المرتبطة هتتحط في توقيتها 🕐' : 'إدخال الوسائط بالتوقيت اتقفل');
+});
 
 /* ================= Events: search ================= */
 el.btnToggleSearch.addEventListener('click', () => {
