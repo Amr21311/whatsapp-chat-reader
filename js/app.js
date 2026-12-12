@@ -48,6 +48,7 @@ const state = {
   dockW: 252,
   dockH: null,
   dockCollapsed: false,
+  approxMediaCount: 0,
 
   // search
   searchMatches: [],
@@ -81,7 +82,7 @@ const el = {
   headerName: $('headerName'), headerStatus: $('headerStatus'),
   headerAvatar: $('headerAvatar'), headerAvatarText: $('headerAvatarText'), headerAvatarImg: $('headerAvatarImg'),
   importModal: $('importModal'), btnCloseImport: $('btnCloseImport'),
-  dropZone: $('dropZone'), fileInput: $('fileInput'),
+  dropZone: $('dropZone'), fileInput: $('fileInput'), multiInput: $('multiInput'), folderInput: $('folderInput'),
   fileProgressWrap: $('fileProgressWrap'), fileProgressLabel: $('fileProgressLabel'),
   fileProgressPct: $('fileProgressPct'), fileProgressBar: $('fileProgressBar'),
   pasteInput: $('pasteInput'), btnParsePasted: $('btnParsePasted'),
@@ -481,6 +482,158 @@ function clearMediaMap() {
   state.mediaMap = new Map();
 }
 
+const MEDIA_EXT_RE = /\.(jpe?g|png|gif|webp|mp4|mov|3gp|opus|ogg|mp3|m4a|aac)$/i;
+
+/* Folder / multi-file import: chat TXT + loose media files (images, GIFs,
+   videos, voice notes). Media is matched to its place in the chat by file
+   name; «media omitted» placeholders get an approximate date match. */
+async function handleSelectedFiles(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  if (files.length === 1) return handleSelectedFile(files[0]);
+  try {
+    const txts = files.filter(f => /\.txt$/i.test(f.name));
+    const zips = files.filter(f => /\.zip$/i.test(f.name));
+    const mediaFiles = files.filter(f => MEDIA_EXT_RE.test(f.name));
+    if (!txts.length && zips.length === 1 && !mediaFiles.length) return handleSelectedFile(zips[0]);
+    if (!txts.length && !zips.length) {
+      showToast('مش لاقيين ملف تكست المحادثة — اختار ملف الـ TXT مع الصور والوسائط ⚠️', 4200);
+      return;
+    }
+    setFileProgress(true, 'جاري تجهيز المحادثة والوسائط...', 15);
+    let text = '', chatFileName = '';
+    const mediaByName = new Map();
+    if (zips.length && !txts.length) {
+      const fromZip = await extractFromZip(zips[0]);
+      text = fromZip.text; chatFileName = zips[0].name;
+      fromZip.media.forEach(m => mediaByName.set(m.name, m.blob));
+    } else {
+      const chatFile = txts.find(f => /^_chat\.txt$/i.test(f.name))
+        || txts.filter(f => /chat|محادثة/i.test(f.name)).sort((a, b) => b.size - a.size)[0]
+        || txts.slice().sort((a, b) => b.size - a.size)[0];
+      text = await chatFile.text();
+      chatFileName = chatFile.name;
+      const rel = chatFile.webkitRelativePath || '';
+      const folderName = rel.includes('/') ? rel.split('/')[0] : '';
+      if (folderName && /chat with|محادثة مع/i.test(folderName)) chatFileName = folderName + '.txt';
+      clearMediaMap();
+    }
+    // Loose media files (dedupe by basename, keep the largest copy)
+    let done = 0;
+    for (const f of mediaFiles) {
+      const base = f.name.split('/').pop();
+      const prev = mediaByName.get(base);
+      if (!prev || f.size > prev.size) mediaByName.set(base, f);
+      done++;
+      if (done % 40 === 0) {
+        setFileProgress(true, 'جاري تجهيز الوسائط (' + done + '/' + mediaFiles.length + ')...', 20 + (done / mediaFiles.length) * 65);
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+    const media = [];
+    for (const [name, blob] of mediaByName) {
+      if (!state.mediaMap.has(name)) {
+        const url = URL.createObjectURL(blob);
+        state.mediaMap.set(name, url);
+        state.mediaObjectUrls.push(url);
+      }
+      media.push({ name, blob });
+    }
+    setFileProgress(true, 'اكتمل التجهيز ✅', 100);
+    setTimeout(() => setFileProgress(false), 350);
+    const ok = loadChatData(text, { fileName: chatFileName });
+    if (!ok) return;
+    await saveChatEntry({ text, media, fileName: chatFileName });
+    reportMediaMatch(media.length);
+  } catch (err) {
+    console.error('Multi-file import error:', err);
+    setFileProgress(false);
+    showToast(err.message || 'حدث خطأ أثناء قراءة الملفات ❌', 3800);
+  }
+}
+
+function reportMediaMatch(providedCount) {
+  let referenced = 0, matched = 0;
+  for (const m of state.messages) {
+    if (m.type !== 'msg') continue;
+    const media = WAParser.detectMediaPlaceholder(m.text);
+    if (media && media.fileName) {
+      referenced++;
+      if (state.mediaMap.has(media.fileName)) matched++;
+    }
+  }
+  const approx = state.approxMediaCount || 0;
+  const parts = [];
+  if (matched) parts.push('اتربطت ' + matched.toLocaleString('ar-EG') + ' وسائط في أماكنها');
+  if (approx) parts.push(approx.toLocaleString('ar-EG') + ' بمطابقة تقريبية بالتاريخ');
+  if (referenced > matched) parts.push('ناقص ' + (referenced - matched).toLocaleString('ar-EG') + ' ملف وسائط مش موجود في الاختيار');
+  if (!parts.length && providedCount) parts.push('الوسائط المختارة مش مذكورة في نص المحادثة');
+  if (parts.length) setTimeout(() => showToast('📎 ' + parts.join(' • '), 4600), 600);
+}
+
+/* «Media omitted» placeholders carry no file name. When loose media files
+   are present, match them approximately: same calendar day (from the
+   IMG-YYYYMMDD-WA#### name), same kind, in sequence order. Deterministic,
+   so reopening a saved chat reproduces the same assignment. */
+function matchOmittedMedia(messages) {
+  state.approxMediaCount = 0;
+  if (!state.mediaMap.size) return;
+  const referenced = new Set();
+  const placeholders = [];
+  let sawDMY = false, sawMDY = false;
+  for (const m of messages) {
+    if (m.type !== 'msg') continue;
+    const parts = String(m.date || '').match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);
+    if (parts) {
+      if (Number(parts[1]) > 12) sawDMY = true;
+      if (Number(parts[2]) > 12) sawMDY = true;
+    }
+    const media = WAParser.detectMediaPlaceholder(m.text);
+    if (!media) continue;
+    if (media.fileName) referenced.add(media.fileName);
+    else if (['media', 'image', 'video', 'audio', 'sticker'].includes(media.kind)) {
+      placeholders.push({ msg: m, kind: media.kind });
+    }
+  }
+  if (!placeholders.length) return;
+  const kindOfPrefix = { IMG: 'image', VID: 'video', PTT: 'audio', AUD: 'audio', STK: 'sticker' };
+  const candidates = [];
+  for (const name of state.mediaMap.keys()) {
+    if (referenced.has(name)) continue;
+    const mm = name.match(/^(IMG|VID|PTT|AUD|STK)-(\d{4})(\d{2})(\d{2})-WA(\d+)\./i);
+    if (!mm) continue;
+    candidates.push({
+      name, kind: kindOfPrefix[mm[1].toUpperCase()],
+      dateKey: mm[2] + mm[3] + mm[4], seq: Number(mm[5]), used: false
+    });
+  }
+  if (!candidates.length) return;
+  candidates.sort((a, b) => a.dateKey.localeCompare(b.dateKey) || a.seq - b.seq);
+  const dateKeysFor = (dateStr) => {
+    const p = String(dateStr || '').match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);
+    if (!p) return [];
+    let y = p[3]; if (y.length === 2) y = '20' + y;
+    const dmy = y + p[2].padStart(2, '0') + p[1].padStart(2, '0');
+    const mdy = y + p[1].padStart(2, '0') + p[2].padStart(2, '0');
+    if (sawMDY && !sawDMY) return [mdy, dmy];
+    return [dmy, mdy];
+  };
+  for (const ph of placeholders) {
+    const keys = dateKeysFor(ph.msg.date);
+    let pick = null;
+    for (const key of keys) {
+      pick = candidates.find(c => !c.used && c.dateKey === key && (ph.kind === 'media' || c.kind === ph.kind));
+      if (pick) break;
+    }
+    if (pick) {
+      pick.used = true;
+      ph.msg.approxMediaName = pick.name;
+      ph.msg.approxMediaKind = pick.kind;
+      state.approxMediaCount++;
+    }
+  }
+}
+
 async function handleSelectedFile(file, opts = {}) {
   if (!file) return;
   const nameLower = (file.name || '').toLowerCase();
@@ -517,6 +670,7 @@ function loadChatData(rawText, opts = {}) {
   }
 
   stopAutoScroll();
+  matchOmittedMedia(parsed.messages);
   state.currentChatId = opts.chatId != null ? opts.chatId : null;
   state.messages = parsed.messages;
   state.senders = parsed.senders;
@@ -695,17 +849,26 @@ function buildMsgBody(m, highlight) {
   if (media && media.kind === 'deleted') {
     bodyDiv.innerHTML = '<span class="deleted-text">🚫 تم حذف هذه الرسالة</span>';
   } else if (media) {
-    const url = media.fileName ? state.mediaMap.get(media.fileName) : null;
-    if (url && media.kind === 'image') {
-      bodyDiv.innerHTML = '<img class="media-img" src="' + url + '" alt="' + escapeHtml(media.fileName) + '" loading="lazy" />';
-    } else if (url && media.kind === 'sticker') {
+    const approxName = !media.fileName && m.approxMediaName ? m.approxMediaName : null;
+    const effKind = approxName ? m.approxMediaKind : media.kind;
+    const url = media.fileName ? state.mediaMap.get(media.fileName)
+      : approxName ? state.mediaMap.get(approxName) : null;
+    if (url && effKind === 'image') {
+      bodyDiv.innerHTML = '<img class="media-img" src="' + url + '" alt="' + escapeHtml(media.fileName || approxName) + '" loading="lazy" />';
+    } else if (url && effKind === 'sticker') {
       bodyDiv.innerHTML = '<img class="media-img" src="' + url + '" alt="ملصق" loading="lazy" style="max-width:160px" />';
-    } else if (url && media.kind === 'video') {
+    } else if (url && effKind === 'video') {
       bodyDiv.innerHTML = '<video class="media-video" src="' + url + '" controls preload="metadata"></video>';
-    } else if (url && media.kind === 'audio') {
+    } else if (url && effKind === 'audio') {
       bodyDiv.innerHTML = '<audio class="media-audio" src="' + url + '" controls preload="metadata"></audio>';
     } else {
       bodyDiv.innerHTML = '<span class="media-chip"><span>' + media.icon + '</span><span>' + escapeHtml(media.label) + '</span></span>';
+    }
+    if (url && approxName) {
+      const note = document.createElement('div');
+      note.className = 'approx-media-note';
+      note.textContent = '📎 مطابقة تقريبية بالتاريخ: ' + approxName;
+      bodyDiv.appendChild(note);
     }
     if (media.caption) {
       const cap = document.createElement('div');
@@ -1269,6 +1432,14 @@ el.fileInput.addEventListener('change', (e) => {
   handleSelectedFile(file);
   e.target.value = '';
 });
+el.multiInput.addEventListener('change', (e) => {
+  if (e.target.files.length) handleSelectedFiles(e.target.files);
+  e.target.value = '';
+});
+el.folderInput.addEventListener('change', (e) => {
+  if (e.target.files.length) handleSelectedFiles(e.target.files);
+  e.target.value = '';
+});
 ['dragenter', 'dragover'].forEach(evt => el.dropZone.addEventListener(evt, (e) => {
   e.preventDefault(); e.stopPropagation(); el.dropZone.classList.add('dragging');
 }));
@@ -1276,8 +1447,8 @@ el.fileInput.addEventListener('change', (e) => {
   e.preventDefault(); e.stopPropagation(); el.dropZone.classList.remove('dragging');
 }));
 el.dropZone.addEventListener('drop', (e) => {
-  const file = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files[0] : null;
-  if (file) handleSelectedFile(file);
+  const files = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files : null;
+  if (files && files.length) handleSelectedFiles(files);
 });
 el.btnParsePasted.addEventListener('click', () => {
   const text = el.pasteInput.value.trim();

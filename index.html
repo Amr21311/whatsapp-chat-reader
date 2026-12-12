@@ -148,7 +148,7 @@
           <label for="fileInput" id="dropZone" class="dropzone">
             <div class="dropzone-icon">📂</div>
             <p class="dropzone-title">اسحب الملف هنا أو اضغط للاختيار</p>
-            <p class="dropzone-sub">ملف تصدير واتساب زي ما هو — ولو صدّرت «مع الوسائط» ارفع ملف الـ ZIP نفسه وهنعرض الصور والفيديوهات والصوتيات جوّه المحادثة</p>
+            <p class="dropzone-sub">ملف تصدير واتساب زي ما هو — ولو صدّرت «مع الوسائط» ارفع ملف الـ ZIP نفسه، أو اختار الفولدر/الملفات من تحت، وهنعرض الصور والـ GIF والفيديوهات والصوتيات جوّه المحادثة</p>
             <div class="badges">
               <span class="badge badge-txt">TXT</span>
               <span class="badge badge-zip">ZIP (مع الوسائط)</span>
@@ -157,6 +157,14 @@
             </div>
             <input id="fileInput" type="file" accept=".txt,.zip,.docx,.pdf,text/plain,application/zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden" />
           </label>
+
+          <div class="import-alt-row">
+            <label for="multiInput" class="import-alt-btn">🖼️ تكست + وسائط (ملفات متعددة)</label>
+            <label for="folderInput" class="import-alt-btn">📁 اختيار فولدر</label>
+            <input id="multiInput" type="file" multiple class="hidden" />
+            <input id="folderInput" type="file" webkitdirectory directory multiple class="hidden" />
+          </div>
+          <p class="import-alt-hint">عندك فولدر فيه ملف التكست والصور والـ GIF؟ اختارهم كلهم مرة واحدة وهنركّب كل وسائط في مكانها في المحادثة — وكل حاجة بتفضل على جهازك.</p>
 
           <div id="fileProgressWrap" class="file-progress">
             <div class="file-progress-head">
