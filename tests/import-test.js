@@ -20,5 +20,6 @@ t('match report toast', js.includes('function reportMediaMatch'));
 t('drop accepts multiple', js.includes('handleSelectedFiles(files)'));
 t('parser gif attached', parser.includes('gif|webp'));
 t('saved entry keeps media', js.includes('saveChatEntry({ text, media, fileName: chatFileName })'));
+t('media relayout on load', js.includes('scheduleMediaRelayout'));
 console.log(`import-test: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

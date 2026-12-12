@@ -1730,6 +1730,21 @@ function shouldShowNames() {
   return state.senders.length > 2;
 }
 
+/* Media (images/video) decode after their row was measured; without a
+   relayout the grown bubble overlaps the rows below it. Debounced
+   re-measure anchored at the first visible item. */
+let mediaRelayoutTimer = null;
+function scheduleMediaRelayout() {
+  clearTimeout(mediaRelayoutTimer);
+  mediaRelayoutTimer = setTimeout(() => {
+    if (!state.items || !state.items.length) return;
+    const anchor = firstVisibleItemIndex();
+    resetHeights();
+    el.chatContainer.scrollTop = listTop() + state.prefix[Math.min(anchor, state.items.length - 1)];
+    renderWindow();
+  }, 120);
+}
+
 function buildMsgBody(m, highlight) {
   // highlight: null | { queryLower, active }
   const bodyDiv = document.createElement('div');
@@ -1761,6 +1776,13 @@ function buildMsgBody(m, highlight) {
       note.className = 'approx-media-note';
       note.textContent = '📎 مطابقة تقريبية بالتاريخ: ' + approxName;
       bodyDiv.appendChild(note);
+    }
+    if (url) {
+      bodyDiv.querySelectorAll('img, video').forEach(node => {
+        if (node.tagName === 'IMG' && node.complete && node.naturalHeight) return;
+        node.addEventListener('load', scheduleMediaRelayout, { once: true });
+        node.addEventListener('loadedmetadata', scheduleMediaRelayout, { once: true });
+      });
     }
     if (media.caption) {
       const cap = document.createElement('div');
