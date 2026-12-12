@@ -322,6 +322,11 @@ async function saveChatEntry({ text, media, fileName }) {
   if (id != null) entry.id = id;
   state.currentChatId = entry.id != null ? entry.id : null;
   if (entry.id != null && toStore.length) {
+    const saveToastAt = Date.now() + 5400; // let the match-report toast be read first
+    const saveToast = (msg, ms) => {
+      const wait = Math.max(0, saveToastAt - Date.now());
+      if (wait) setTimeout(() => showToast(msg, ms), wait); else showToast(msg, ms);
+    };
     (async () => {
       await mediaDeleteForChat(entry.id);
       let done = 0, failed = false;
@@ -348,14 +353,14 @@ async function saveChatEntry({ text, media, fileName }) {
         } catch (e) { failed = true; }
         done += batch.length;
         if (toStore.length > 200 && (done % 500 < 50 || done === toStore.length)) {
-          showToast('جاري حفظ الوسائط على الجهاز (' + done.toLocaleString('ar-EG') + '/' +
+          saveToast('جاري حفظ الوسائط على الجهاز (' + done.toLocaleString('ar-EG') + '/' +
             toStore.length.toLocaleString('ar-EG') + ')...', 2600);
         }
       }
-      if (failed) showToast('مساحة الجهاز مكفّتش لحفظ كل الوسائط — المحادثة محفوظة والوسائط جزئيًا ⚠️', 4600);
-      else if (entry.mediaDropped) showToast('اتحفظت ' + toStore.length.toLocaleString('ar-EG') + ' من ' +
+      if (failed) saveToast('مساحة الجهاز مكفّتش لحفظ كل الوسائط — المحادثة محفوظة والوسائط جزئيًا ⚠️', 4600);
+      else if (entry.mediaDropped) saveToast('اتحفظت ' + toStore.length.toLocaleString('ar-EG') + ' من ' +
         allMedia.length.toLocaleString('ar-EG') + ' وسائط (حد مساحة الجهاز) ⚠️', 4600);
-      else if (toStore.length > 200) showToast('اتحفظت كل الوسائط على الجهاز ✅', 3000);
+      else if (toStore.length > 200) saveToast('اتحفظت كل الوسائط على الجهاز ✅', 3000);
     })();
   }
   state.savedChats = await chatsAll();
