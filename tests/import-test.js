@@ -24,5 +24,7 @@ t('media relayout on load', js.includes('scheduleMediaRelayout'));
 t('timed media insertion', js.includes('function insertTimedMedia') && js.includes('toggleTimedMedia'));
 t('timed note', js.includes('أُضيفت بتوقيت الملف'));
 t('media meta persisted', js.includes('lastModified: info.lastModified'));
+t('zip wall-time rebuild', js.includes('zd.getUTCFullYear()'));
+t('unknown media not mine', js.includes("state.otherSender !== state.meSender"));
 console.log(`import-test: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

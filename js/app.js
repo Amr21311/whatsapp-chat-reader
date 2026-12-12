@@ -462,7 +462,9 @@ async function extractFromZip(file) {
     const base = n.split('/').pop();
     state.mediaMap.set(base, url);
     state.mediaObjectUrls.push(url);
-    const zipDate = zip.files[n].date ? zip.files[n].date.getTime() : null;
+    const zd = zip.files[n].date;
+    const zipDate = zd ? new Date(zd.getUTCFullYear(), zd.getUTCMonth(), zd.getUTCDate(),
+      zd.getUTCHours(), zd.getUTCMinutes(), zd.getUTCSeconds()).getTime() : null;
     state.mediaMeta.set(base, { lastModified: zipDate, path: n });
     media.push({ name: base, blob, lastModified: zipDate, path: n });
     done++;
@@ -706,7 +708,8 @@ function insertTimedMedia(baseMessages) {
     else if (plausible) { ts = mtime; source = 'file'; }
     if (!ts) continue;
     const isSent = /(^|\/)Sent(\/|$)/i.test(meta.path || '');
-    const sender = isSent ? state.meSender : (!state.isGroup ? state.otherSender : 'وسائط');
+    const sender = isSent ? state.meSender
+      : (!state.isGroup && state.otherSender !== state.meSender ? state.otherSender : 'وسائط');
     const fmt = fmtChatDateTime(ts);
     synthetic.push({
       type: 'msg', date: fmt.date, time: fmt.time, sender,
@@ -748,6 +751,7 @@ async function handleSelectedFile(file, opts = {}) {
     const { text: extractedText, media } = await extractFileContent(file);
     setTimeout(() => setFileProgress(false), 350);
     const ok = loadChatData(extractedText, { fileName: file.name, restored: opts.restored });
+    if (ok && media && media.length) reportMediaMatch(media.length);
     if (ok && !opts.restored) await saveChatEntry({ text: extractedText, media, fileName: file.name });
     if (ok && opts.savedChoices) applySavedChoices(opts.savedChoices);
   } catch (err) {
