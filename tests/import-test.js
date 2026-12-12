@@ -29,5 +29,6 @@ t('unknown media not mine', js.includes("state.otherSender !== state.meSender"))
 t('lazy media urls', js.includes('function getMediaUrl') && js.includes('data-media-name'));
 t('lazy zip entries', js.includes('Register media lazily'));
 t('batched media store', js.includes("MEDIA_STORE = 'media'") && js.includes('mediaStoreCap'));
+t('manifest orientation any', require('fs').readFileSync('manifest.webmanifest','utf8').includes('"orientation":"any"'));
 console.log(`import-test: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);
